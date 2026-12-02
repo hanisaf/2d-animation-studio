@@ -28,6 +28,11 @@ brag-output/
 !assets/*.jpg
 # source art a scene draws at render time
 !scenes/**/costumes/*.png
+!scenes/**/art/*.jpg
+!scenes/**/art/*.png
+!scenes/**/art/props/*.png
+!scenes/**/art/sprites/*.png
+scenes/**/art/raw/
 !scenes/the_trolls/scene47_troll_analytics/alma_monsters.jpg
 
 # comic source art, style anchors, studio picture outputs, active/approved illustrated outputs, and print PDFs

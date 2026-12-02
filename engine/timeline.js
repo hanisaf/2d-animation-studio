@@ -124,7 +124,7 @@ function sceneDeps(id) {
   return [...REGISTRY.characters.filter(c => all || chars.has(c)).map(c => ['character', c]),
     ...REGISTRY.locations.filter(l => all || locs.has(l)).map(l => ['location', l]), ...scenes.map(s => ['scene', s])];
 }
-const requireScene = id => Promise.all(sceneDeps(id).map(([kind, aid]) => loadAsset(kind, aid))).then(() => SCENES[id]);
+const requireScene = id => Promise.all(sceneDeps(id).map(([kind, aid]) => loadAsset(kind, aid))).then(() => Promise.resolve(SCENES[id]?.ready).then(() => SCENES[id]));
 
 // What a comic needs: its cast and locations (defaulting to book.defaults when omitted), transitive `uses`, then itself.
 function comicDeps(id) {

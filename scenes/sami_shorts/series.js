@@ -11,5 +11,6 @@ series({
     'scene43_giraffe_groove',
     'scene76_day_on_ice',
     'scene77_palm_pals_adventure',
+    'scene77_palm_pals_adventure_storybook',
   ],
 });
