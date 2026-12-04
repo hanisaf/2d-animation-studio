@@ -39,6 +39,7 @@ Each character's folder holds its description, look, personality and rig notes (
 | 🏐 | [Sarah](characters/sarah/README.md) | A rebellious ninth grader who loves woodworking, texting, and volleyball |
 | 📚 | [Dr. P](characters/patrick/README.md) | A fictional, officious clinic administrator whose idea of employment etiquette arrives by drone |
 | 🧸 | [Palm Pals](characters/palm_pals/README.md) | Five squishy palm-sized bean-filled plushies in one panel: Eve Earth, Zelie Pink Lemonade, Kringle Cookie, Crumble Cookie, and Bertie Red Bus |
+| 🍰 | [Arabic Palm Pals](characters/arabic_palm_pals/README.md) | A separate group of squishy Arabic palm-sized plushies: Layalina (2×2 yellow & pink square cake) and Mashi (white microbus) |
 
 ## Sets
 
