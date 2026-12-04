@@ -96,9 +96,9 @@ function jenna(x, y, s, o = {}) {
       A[sd < 0 ? 'handL' : 'handR'] = toPx(end[0] + Math.cos(ang)*.5, end[1] + Math.sin(ang)*.5);
     });
 
-    // Head: face and front waves, or the back of her head while twirling.
+    // Head: face and front waves (or draped headscarf for modesty), or the back of her head while twirling.
     X.save(); headT(); X.scale(1.25, 1.25);
-    if (back) jeBackHead(lw, A, swing);
+    if (back) jeBackHead(lw, A, swing, o.headscarf);
     else jeHead(o, t, lw, A, swing);
     A.top = toPx(0, -4.6);
     X.restore();
@@ -408,7 +408,12 @@ function jePonytail(lw, swing = 0) {
 }
 
 // Back of her head (shown while she twirls away from camera).
-function jeBackHead(lw, A, swing = 0) {
+function jeBackHead(lw, A, swing = 0, scarf = false) {
+  if (scarf) {
+    jeHeadscarfBack(lw, scarf);
+    A.head = toPx(0, 0); A.mouth = toPx(0, 2.45); A.eyeL = A.eyeR = A.head;
+    return;
+  }
   withBoil(0, () => {
     const edge = lw * .65;
     [-1, 1].forEach(sd => {
@@ -451,28 +456,108 @@ function jeBackHead(lw, A, swing = 0) {
   A.head = toPx(0, 0); A.mouth = toPx(0, 2.45); A.eyeL = A.eyeR = A.head;
 }
 
+  // Optional modest draped headscarf (hijab / shayla) with warm Damascene gold trim.
+  function jeHeadscarfBack(lw, scarfOpt) {
+    const col = typeof scarfOpt === 'string' ? scarfOpt : '#F5E3EA';
+    const colDk = mixCol(col, '#9E6E80', .30);
+    const colLt = mixCol(col, '#FFFFFF', .42);
+    const trim = '#E2BA66';
+    const hood = [
+      [0, -4.65], [2.25, -4.2], [3.35, -2.5], [3.45, .35],
+      [3.75, 3.25], [2.75, 4.95], [1.1, 5.45], [0, 5.25],
+      [-1.1, 5.45], [-2.75, 4.95], [-3.75, 3.25],
+      [-3.45, .35], [-3.35, -2.5], [-2.25, -4.2],
+    ];
+    shape(hood, {
+      fill: linGrad(-2.8, -4.5, 2.8, 5.2, [[0, colLt], [.5, col], [1, colDk]]),
+      stroke: JE.ink, lw, smooth: .55,
+    });
+    withBoil(0, () => {
+      line([[-2.4, -1.6], [-2.9, 1.4], [-2.1, 4.4]], { stroke: rgba(colDk, .55), lw: lw * .7, smooth: true });
+      line([[2.4, -1.6], [2.9, 1.4], [2.1, 4.4]], { stroke: rgba(colDk, .55), lw: lw * .7, smooth: true });
+      line([[-2.65, 4.72], [0, 5.02], [2.65, 4.72]], { stroke: trim, lw: lw * .85, smooth: true });
+    });
+  }
+
+  function jeHeadscarfFront(lw, scarfOpt) {
+    const col = typeof scarfOpt === 'string' ? scarfOpt : '#F5E3EA';
+    const colDk = mixCol(col, '#9E6E80', .32);
+    const colLt = mixCol(col, '#FFFFFF', .45);
+    const trim = '#E2BA66';
+
+    // Soft inner shadow right along the forehead/cheek scarf frame
+    const wrapL = [
+      [0, -4.62], [-2.15, -4.22], [-3.28, -2.52], [-3.38, .28],
+      [-3.15, 2.42], [-2.35, 3.72], [-.75, 4.18], [-.45, 3.45],
+      [-1.75, 2.95], [-2.28, 1.72], [-2.42, -.15], [-2.22, -1.95],
+      [-1.35, -2.98], [0, -3.18],
+    ];
+    const wrapR = [
+      [0, -4.62], [2.15, -4.22], [3.28, -2.52], [3.38, .28],
+      [3.15, 2.42], [2.35, 3.72], [.75, 4.18], [.45, 3.45],
+      [1.75, 2.95], [2.28, 1.72], [2.42, -.15], [2.22, -1.95],
+      [1.35, -2.98], [0, -3.18],
+    ];
+    shape(wrapL, {
+      fill: linGrad(-3.2, -4.5, 0, 4.2, [[0, colLt], [.55, col], [1, colDk]]),
+      stroke: JE.ink, lw: lw * .72, smooth: .48,
+    });
+    shape(wrapR, {
+      fill: linGrad(3.2, -4.5, 0, 4.2, [[0, col], [.6, col], [1, colDk]]),
+      stroke: JE.ink, lw: lw * .72, smooth: .48,
+    });
+
+    // Graceful chin & shoulder drape covering neck & chest cleanly
+    const drape = [
+      [-2.62, 2.88], [-1.55, 3.35], [0, 3.52], [1.55, 3.35], [2.62, 2.88],
+      [3.65, 4.15], [2.85, 5.45], [.95, 5.88], [-.95, 5.88], [-2.85, 5.45], [-3.65, 4.15],
+    ];
+    shape(drape, {
+      fill: linGrad(0, 2.9, 0, 5.9, [[0, colLt], [.52, col], [1, colDk]]),
+      stroke: JE.ink, lw: lw * .75, smooth: .45,
+    });
+
+    withBoil(0, () => {
+      // Soft cloth fold creases & delicate golden Damascene border
+      line([[-1.95, 3.85], [0, 4.35], [1.95, 3.85]], { stroke: rgba(colDk, .55), lw: lw * .62, smooth: true });
+      line([[-2.45, 4.65], [0, 5.12], [2.45, 4.65]], { stroke: rgba(colDk, .42), lw: lw * .52, smooth: true });
+      line([[-2.68, 5.22], [0, 5.64], [2.68, 5.22]], { stroke: trim, lw: lw * .85, smooth: true });
+      // Subtle golden headband accent above the forehead fold
+      line([[-1.65, -2.72], [0, -3.12], [1.65, -2.72]], { stroke: trim, lw: lw * .65, smooth: true });
+      // Tiny decorative pearl pin on the left cheek fold
+      circle(-1.95, 3.25, .17, { fill: '#FFFDF6', stroke: JE.ink, lw: lw * .42 });
+    });
+  }
+
 function jeHead(o, t, lw, A, swing = 0) {
   const turn = clamp(o.turn || 0, -1, 1), tx = turn * .45;
+  const scarf = o.headscarf;
   
-  // Hair is tied back, leaving both ears visible.
-  shape([[0, -4.35], [2.05, -3.9], [3.05, -2.2], [2.87, 1.0], [-2.87, 1.0], [-3.05, -2.2], [-2.05, -3.9]],
-    { fill: JE.hair, stroke: JE.ink, lw, smooth: .65 });
+  if (scarf) {
+    jeHeadscarfBack(lw, scarf);
+  } else {
+    // Hair is tied back, leaving both ears visible.
+    shape([[0, -4.35], [2.05, -3.9], [3.05, -2.2], [2.87, 1.0], [-2.87, 1.0], [-3.05, -2.2], [-2.05, -3.9]],
+      { fill: JE.hair, stroke: JE.ink, lw, smooth: .65 });
+  }
   // Portrait curves use landmarks from the supplied reference (55 px per head unit).
   // Keep the facial curves steady while the surrounding rig retains its drawing boil.
   withBoil(0, () => {
     const edge = lw * .65;
-    [-1, 1].forEach(sd => {
-      X.save(); X.translate(-turn * .2, 0);
-      if (sd > 0) { X.translate(.12, 0); X.scale(-1, 1); }
-      jePortraitPath([['M', 544, 399], ['C', 525, 375, 508, 390, 510, 422],
-        ['C', 510, 460, 518, 488, 541, 495], ['C', 554, 496, 556, 473, 551, 451], ['Z']],
-        { fill: JE.skin, stroke: JE.ink, lw: edge });
-      jePortraitPath([['M', 522, 406], ['C', 516, 423, 526, 444, 536, 453],
-        ['C', 524, 455, 532, 470, 536, 476]], { stroke: JE.ink, lw: edge * .7 });
-      jePortraitPath([['M', 524, 407], ['C', 533, 408, 542, 425, 545, 440]],
-        { stroke: JE.ink, lw: edge * .7 });
-      X.restore();
-    });
+    if (!scarf) {
+      [-1, 1].forEach(sd => {
+        X.save(); X.translate(-turn * .2, 0);
+        if (sd > 0) { X.translate(.12, 0); X.scale(-1, 1); }
+        jePortraitPath([['M', 544, 399], ['C', 525, 375, 508, 390, 510, 422],
+          ['C', 510, 460, 518, 488, 541, 495], ['C', 554, 496, 556, 473, 551, 451], ['Z']],
+          { fill: JE.skin, stroke: JE.ink, lw: edge });
+        jePortraitPath([['M', 522, 406], ['C', 516, 423, 526, 444, 536, 453],
+          ['C', 524, 455, 532, 470, 536, 476]], { stroke: JE.ink, lw: edge * .7 });
+        jePortraitPath([['M', 524, 407], ['C', 533, 408, 542, 425, 545, 440]],
+          { stroke: JE.ink, lw: edge * .7 });
+        X.restore();
+      });
+    }
     // A broad forehead and gently tapered oval jaw match the illustrated portrait.
     const face = [['M', 731, 244], ['C', 700, 234, 654, 239, 623, 255],
       ['C', 574, 277, 549, 327, 546, 384], ['C', 542, 432, 547, 485, 561, 521],
@@ -523,6 +608,11 @@ function jeHead(o, t, lw, A, swing = 0) {
     A.eyeR = toPx((744 - 680) / 55 + tx, (398 - 400) / 55);
     A.mouth = toPx(tx, 2.45); A.head = toPx(0, 0);
   });
+
+  if (scarf) {
+    jeHeadscarfFront(lw, scarf);
+    return;
+  }
 
   // Off-centre part and a long, loose sweep over the left temple.
   jePortraitPath([['M', 736, 166], ['C', 695, 143, 643, 148, 603, 172],
