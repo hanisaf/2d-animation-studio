@@ -184,6 +184,7 @@ function comic(def) {
   COMICS[def.id] = def;
   return def;
 }
+function sceneCanvasHeight(sc = SCENE) { return H + (sc?.extraBottom || 0); }
 function useScene(id) { SCENE = SCENES[id] || null; if (typeof clearStaticLayers === 'function') clearStaticLayers(); if (SCENE) { BPM = SCENE.bpm ?? 100; BEAT_OFF = SCENE.beatOffset ?? 0; } return SCENE; }
 
 // Animated 12 fps tiled paper grain (4 small tiles) + cached radial vignette.
@@ -239,12 +240,16 @@ function drawPaperFinish(t) {
 
 // Paint one complete frame with any painter fn(): resets per-frame state, then colour grade, paper grain + vignette, then overlays.
 // Scenes go through drawFrame(); the studio's character / location views call paintFrame() directly.
-function paintFrame(t, fn, { transparent = false } = {}) {
+function paintFrame(t, fn, { transparent = false, scene: activeSc = null } = {}) {
   if (typeof _trackCtx === 'function') _trackCtx(X);
+  const fullH = X.canvas.height || H;
+  const extraH = activeSc?.extraBottom || 0;
   T = t; boilSeed(t); OVERLAYS = []; CAM = null; JIT = 0; LIGHT = null; GRADE = null;
   X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.globalCompositeOperation = 'source-over';
-  if (transparent) X.clearRect(0, 0, W, H);
-  else { X.fillStyle = '#1E1418'; X.fillRect(0, 0, W, H); }
+  if (transparent) X.clearRect(0, 0, W, fullH);
+  else { X.fillStyle = '#1E1418'; X.fillRect(0, 0, W, fullH); }
+  X.save();
+  if (extraH > 0) { X.beginPath(); X.rect(0, 0, W, H); X.clip(); }
   X.save(); fn(t); X.restore();
   CAM = null; JIT = 0; LIGHT = null; X.setTransform(1, 0, 0, 1, 0, 0);
   if (!transparent) {
@@ -252,6 +257,17 @@ function paintFrame(t, fn, { transparent = false } = {}) {
     drawPaperFinish(t);
   } else GRADE = null;
   flushOverlays();
+  X.restore();
+  if (extraH > 0 && fullH > H) {
+    X.save();
+    X.setTransform(1, 0, 0, 1, 0, 0);
+    X.globalAlpha = 1;
+    X.globalCompositeOperation = 'source-over';
+    X.fillStyle = '#000000';
+    X.fillRect(0, H, W, fullH - H);
+    if (typeof activeSc.drawFooter === 'function') activeSc.drawFooter(t, 0, H, W, fullH - H);
+    X.restore();
+  }
 }
 
 // The shot playing at scene time t: { index, t0, end, fn }.
@@ -265,5 +281,5 @@ function drawFrame(t, sc = SCENE) {
     if (!sc) { X.fillStyle = '#fff'; X.font = '40px sans-serif'; X.fillText('no scene loaded', 80, 100); return; }
     const tt = clamp(t, 0, sc.duration - 1e-6), sh = shotAt(sc, tt);
     sh.fn(tt, tt - sh.t0, sh.end - sh.t0);
-  });
+  }, { scene: sc });
 }

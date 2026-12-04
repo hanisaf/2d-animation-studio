@@ -75,8 +75,10 @@
   }
   window.setScene = async id => {
     if (!ASSETS.scene[id]) throw new Error('unknown scene ' + id);
-    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; X = canvas.getContext('2d'); if (typeof _trackCtx === 'function') _trackCtx(X); }
-    await requireScene(id); useScene(id); return sceneInfo();
+    await requireScene(id); useScene(id);
+    const ch = typeof sceneCanvasHeight === 'function' ? sceneCanvasHeight(SCENE) : H;
+    if (canvas.width !== W || canvas.height !== ch) { canvas.width = W; canvas.height = ch; X = canvas.getContext('2d'); if (typeof _trackCtx === 'function') _trackCtx(X); }
+    return sceneInfo();
   };
   window.setComic = async id => {
     if (!ASSETS.comic[id]) throw new Error('unknown comic ' + id);
@@ -148,7 +150,7 @@
     return true;
   };
   window.renderSheet = async (times, cols = 3, w = 640) => {
-    const h = Math.round(w * 9 / 16), rows = Math.ceil(times.length / cols), sc = document.createElement('canvas');
+    const h = Math.round(w * (canvas.height || H) / (canvas.width || W)), rows = Math.ceil(times.length / cols), sc = document.createElement('canvas');
     sc.width = cols * w; sc.height = rows * h; const c = sc.getContext('2d'), ms = [];
     for (let i = 0; i < times.length; i++) {
       const t0 = performance.now(); drawFrame(times[i]); ms.push(Math.round(performance.now() - t0));
@@ -374,13 +376,14 @@
       compareCanvas.hidden = S.comic.view !== 'split';
       return;
     }
-    stageEl.style.setProperty('--stage-ar', '16 / 9');
+    const ch = (S.mode === 'scene' && SCENES[S.id] && typeof sceneCanvasHeight === 'function') ? sceneCanvasHeight(SCENES[S.id]) : H;
+    stageEl.style.setProperty('--stage-ar', `${W} / ${ch}`);
     stageEl.classList.remove('comic-fit-width', 'comic-split');
     canvas.classList.remove('comic-pick', 'comic-swipe');
     compareCanvas.classList.remove('comic-swipe');
     compareCanvas.hidden = true;
-    if (canvas.width !== W || canvas.height !== H) {
-      canvas.width = W; canvas.height = H;
+    if (canvas.width !== W || canvas.height !== ch) {
+      canvas.width = W; canvas.height = ch;
       X = canvas.getContext('2d');
       if (typeof _trackCtx === 'function') _trackCtx(X);
     }

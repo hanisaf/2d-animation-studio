@@ -28,8 +28,11 @@ async function buildSceneAudio(sc, sampleRate) {
         cues: (sc.music.cues || []).filter(cue => cue.at >= offset && cue.at < end).map(cue => ({ ...cue, at: cue.at - offset })) };
     }
     const part = { ...sc, duration: end - offset, music,
-      dialogue: dialogue.filter(line => line.at < end && line.at + .2 + line.text.replace(/\*/g, '').length / (line.cps ?? 18) + .5 > offset)
-        .map(line => ({ ...line, at: line.at - offset })) };
+      dialogue: dialogue.filter(line => {
+        const clip = typeof voiceClipFor === 'function' ? voiceClipFor(sc.id, line) : null;
+        const dur = clip ? clip.dur : line.text.replace(/\*/g, '').length / (line.cps ?? 18);
+        return line.at < end && line.at + .2 + dur + .5 > offset;
+      }).map(line => ({ ...line, at: line.at - offset })) };
     const buffer = await buildSceneAudioChunk(part, sampleRate, offset);
     for (let channel = 0; channel < 2; channel++) output.getChannelData(channel).set(buffer.getChannelData(channel).subarray(lead, lead + last - first), first);
   }
@@ -158,7 +161,9 @@ async function buildSceneAudioChunk(sc, sampleRate, musicOffset = 0) {
       const src = ctx.createBufferSource(), gain = ctx.createGain(), at = line.at + .2;
       src.buffer = await ctx.decodeAudioData(bytes.buffer);
       gain.gain.value = (clip.level ?? sc.tts?.level ?? .6) * (line.energy ?? 1);
-      src.connect(gain).connect(voiceBus); if (at < sc.duration) src.start(at);
+      src.connect(gain).connect(voiceBus);
+      if (at >= 0 && at < sc.duration) src.start(at);
+      else if (at < 0 && -at < src.buffer.duration) src.start(0, -at);
       continue;
     }
     const voice = line.voice || ASSETS.character[line.speaker]?.voice || {};
@@ -180,10 +185,11 @@ async function buildSceneAudioChunk(sc, sampleRate, musicOffset = 0) {
       if (ranges.length && start <= ranges[ranges.length - 1][1] + .25) ranges[ranges.length - 1][1] = Math.max(end, ranges[ranges.length - 1][1]);
       else ranges.push([start, end]);
     }
+    const duck = sc.tts?.duck ?? .48;
     for (const [start, end] of ranges) {
       musicBus.gain.setValueAtTime(1, start);
-      musicBus.gain.linearRampToValueAtTime(.48, Math.min(end, start + .13));
-      musicBus.gain.setValueAtTime(.48, end);
+      musicBus.gain.linearRampToValueAtTime(duck, Math.min(end, start + .13));
+      musicBus.gain.setValueAtTime(duck, end);
       musicBus.gain.linearRampToValueAtTime(1, Math.min(sc.duration, end + .38));
     }
   }

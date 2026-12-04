@@ -297,7 +297,7 @@ async function buildScene(id, {
               const tmpPath = partPath + '.tmp';
               const ff = spawn(FFMPEG, [
                 '-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
-                '-c:v', 'libx264', '-preset', preset, '-crf', crf, '-pix_fmt', 'yuv420p', tmpPath,
+                '-c:v', 'libx264', '-preset', preset, '-crf', crf, '-pix_fmt', 'yuv420p', '-f', 'mp4', tmpPath,
               ], { stdio: ['pipe', 'inherit', 'inherit'] });
               const ffDone = new Promise((ok, bad) => { ff.on('error', bad); ff.on('close', c => c ? bad(new Error(`ffmpeg worker #${w} exited ${c}`)) : ok()); });
               const slot = regStreamSlot(ff.stdin);

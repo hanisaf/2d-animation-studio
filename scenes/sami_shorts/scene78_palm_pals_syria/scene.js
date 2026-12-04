@@ -1,5 +1,5 @@
 // scenes/sami_shorts/scene78_palm_pals_syria/scene.js
-// "Palm Pals Adventures in Syria" — 170-second (2:50) animated adventure.
+// "Palm Pals Adventures in Syria" — 214-second (3:34) animated adventure with character TTS voices.
 // Jenna, Danny, and the five Palm Pals fly to Damascus International Airport, meet the Arabic Palm Pals
 // (Layalina, Mashi, and Zaatar), and tour the Umayyad Mosque, Al-Azm Palace, and Souq al-Hamidiyah.
 (() => {
@@ -27,6 +27,43 @@
     if (!hit) return rest;
     const shapes = isHuman ? ['open', 'grin', 'o', 'smile'] : ['grin', 'open', 'o', 'O', 'smile'];
     return lipFlap(t, { line: hit }, rest, shapes);
+  }
+
+  // Dedicated opaque black bar BELOW the 1920×1080 video (y = 1080..1192) — zero overlap!
+  function drawArabicFooter(t, x, y, w, h) {
+    X.save();
+    X.fillStyle = '#000000';
+    X.fillRect(x, y, w, h);
+    X.fillStyle = 'rgba(229, 188, 100, 0.55)';
+    X.fillRect(x, y, w, 2);
+
+    const active = lines.filter(l => {
+      if (!l.ar) return false;
+      const dur = l.text.replace(/\*/g, '').length / (l.cps ?? 21) + (l.hold ?? 1.25);
+      return t >= l.at && t <= l.at + dur;
+    });
+    const l = active[active.length - 1];
+    if (l) {
+      const dur = l.text.replace(/\*/g, '').length / (l.cps ?? 21) + (l.hold ?? 1.25);
+      const age = t - l.at;
+      const alpha = clamp(easeOut(clamp(age / 0.15)) * (1 - easeIn(seg(age, dur - 0.16, dur))));
+      if (alpha > 0.02) {
+        X.globalAlpha = alpha;
+        X.direction = 'rtl';
+        X.textAlign = 'center';
+        X.textBaseline = 'middle';
+        let fontSize = 46;
+        X.font = `700 ${fontSize}px "Geeza Pro", "SF Arabic", "Arial", sans-serif`;
+        const maxW = w - 96;
+        while (fontSize > 30 && X.measureText(l.ar).width > maxW) {
+          fontSize -= 2;
+          X.font = `700 ${fontSize}px "Geeza Pro", "SF Arabic", "Arial", sans-serif`;
+        }
+        X.fillStyle = '#FFFFFF';
+        X.fillText(l.ar, x + w * 0.5, y + h * 0.5 + 2);
+      }
+    }
+    X.restore();
   }
 
   function showBubbles(t, anchors, layout = {}) {
@@ -319,7 +356,7 @@
       ];
       for (const [id, px0, pz0, bnc, ph] of palPos) {
         const zCur = lerp(pz0 + 180, pz0, walkIn);
-        const isEveTalk = id === 'eve' && lt > 6.8;
+        const isEveTalk = id === 'eve' && lt > 7.1;
         addCast(st, P, anchors, id, px0, zCur, {
           t, bounce: bnc, sway: .35,
           jump: isEveTalk ? Math.abs(Math.sin(t * 7)) * .7 : 0,
@@ -363,7 +400,7 @@
     const anchors = {};
     const popK = backOut(seg(lt, 0.2, 0.9));
     const shock = lt >= 0.4 && lt < 4.4;
-    const busDuel = lt >= 10.6 && lt < 17.5;
+    const busDuel = lt >= 12.2 && lt < 20.5;
 
     withLight(AIRPORT_LIGHT, () => {
       DA.back(P, t, { splitZ: 320 });
@@ -435,7 +472,7 @@
           jiggle: isZaatar && speaking ? .55 : 0,
           eyes: speaking ? 'sparkle' : 'happy',
           mouth: mouthFor(t, id, 'grin'),
-          emote: isLayalina && lt < 6 ? 'crescent' : (isZaatar && lt > 6.8 && lt < 11 ? 'heart' : (isMashi && lt > 13.5 ? 'spark' : undefined)),
+          emote: isLayalina && lt < 4.5 ? 'crescent' : (isZaatar && lt > 7.8 && lt < 12.4 ? 'heart' : (isMashi && lt > 16.0 ? 'spark' : undefined)),
           emoteK: 1,
         });
       }
@@ -452,8 +489,8 @@
 
     // Comic SFX on the surprise pop & Bertie/Mashi horn greeting!
     if (lt >= .35 && lt < 1.3) sfx('SURPRISE!', 1260, 430, 62, '#FFE066', lt - .35);
-    if (lt >= 10.7 && lt < 11.7) sfx('BEEP-BEEP!', 740, 560, 54, '#FF6B7A', lt - 10.7);
-    if (lt >= 13.9 && lt < 14.9) sfx('TOOT-TOOT!', 1260, 540, 56, '#62D4AD', lt - 13.9);
+    if (lt >= 12.5 && lt < 13.5) sfx('BEEP-BEEP!', 740, 560, 54, '#FF6B7A', lt - 12.5);
+    if (lt >= 16.2 && lt < 17.2) sfx('TOOT-TOOT!', 1260, 540, 56, '#62D4AD', lt - 16.2);
 
     showBubbles(t, anchors, {
       layalina: { dx: 240, dy: -225, maxW: 540 },
@@ -531,7 +568,7 @@
           eyes: speaking ? 'sparkle' : 'open',
           lookY: id === 'eve' || id === 'crumble' ? -.45 : -.15,
           mouth: mouthFor(t, id, 'smile'),
-          emote: id === 'eve' && lt > 8.5 && lt < 12.2 ? 'spark' : (id === 'crumble' && lt > 16.4 ? '!' : undefined),
+          emote: id === 'eve' && lt > 10.8 && lt < 16.3 ? 'spark' : (id === 'crumble' && lt > 21.0 ? '!' : undefined),
           emoteK: 1,
         });
       }
@@ -605,7 +642,7 @@
           eyes: speaking ? 'happy' : 'open',
           lookY: -.3,
           mouth: mouthFor(t, id, 'smile'),
-          emote: id === 'zelie' && lt > 12.2 ? 'heart' : undefined,
+          emote: id === 'zelie' && lt > 14.6 ? 'heart' : undefined,
           emoteK: 1,
         });
       }
@@ -639,7 +676,7 @@
       hy: lerp(555, 578, ease(p)),
     });
     const anchors = {};
-    const orangeDropT = 17.0; // 81.0s scene time: bitter orange falls onto Mashi's roof rack!
+    const orangeDropT = 22.0; // 102.0s scene time: bitter orange falls onto Mashi's roof rack!
     const orangeLanded = lt >= orangeDropT + .45;
 
     withLight(SUNNY_DAMASCUS, () => {
@@ -690,13 +727,13 @@
           sway: .3,
           sq: bonkSq,
           jump: speaking ? Math.abs(Math.sin(t * 7.5)) * .85 : 0,
-          giggle: id === 'zelie' && lt > 13.5 ? 1 : .35,
+          giggle: id === 'zelie' && lt > 17.2 ? 1 : .35,
           sugar: id === 'layalina' ? .7 : 0,
           steam: id === 'zaatar' ? .8 : 0,
           drive: isMashi && orangeLanded ? .85 : 0,
           eyes: isMashi && lt >= orangeDropT + .42 && lt < orangeDropT + 1.1 ? 'wide' : (speaking ? 'sparkle' : 'happy'),
           mouth: mouthFor(t, id, 'smile'),
-          emote: id === 'zelie' && lt > 13.8 && lt < 17.5 ? 'music' : (isMashi && orangeLanded ? 'spark' : undefined),
+          emote: id === 'zelie' && lt > 17.3 && lt < 22.4 ? 'music' : (isMashi && orangeLanded ? 'spark' : undefined),
           emoteK: 1,
         });
       }
@@ -793,7 +830,7 @@
           sugar: id === 'layalina' ? .6 : 0,
           eyes: id === 'kringle' && speaking ? 'happy' : (speaking ? 'sparkle' : 'open'),
           mouth: mouthFor(t, id, 'smile'),
-          emote: id === 'eve' && lt > 5.0 && lt < 8.5 ? 'spark' : (id === 'kringle' && lt > 8.6 && lt < 12 ? 'heart' : undefined),
+          emote: id === 'eve' && lt > 5.5 && lt < 10.5 ? 'spark' : (id === 'kringle' && lt > 10.5 && lt < 14.5 ? 'heart' : undefined),
           emoteK: 1,
         });
       }
@@ -870,7 +907,7 @@
           eyes: speaking ? 'sparkle' : 'happy',
           lookY: id === 'zelie' && lt < 5 ? -.65 : -.1,
           mouth: mouthFor(t, id, 'smile'),
-          emote: id === 'zaatar' && lt > 13.4 && lt < 17.6 ? 'heart' : (id === 'zelie' && lt < 4.8 ? 'spark' : (id === 'crumble' && lt > 17.4 ? '!' : undefined)),
+          emote: id === 'zaatar' && lt > 17.0 && lt < 22.8 ? 'heart' : (id === 'zelie' && lt < 5.9 ? 'spark' : (id === 'crumble' && lt > 22.9 ? '!' : undefined)),
           emoteK: 1,
         });
       }
@@ -905,7 +942,7 @@
       hy: lerp(585, 600, ease(p)),
     });
     const anchors = {};
-    const stretchK = easeOut(seg(lt, 4.6, 7.6)) * (.65 + .35 * Math.sin(t * 4));
+    const stretchK = easeOut(seg(lt, 5.4, 8.6)) * (.65 + .35 * Math.sin(t * 4));
 
     withLight(SUNNY_DAMASCUS, () => {
       SH.back(P, t, { splitZ: 340, sunbeams: 1, evening: 0 });
@@ -926,9 +963,9 @@
       // Danny stretching his pistachio booza super high!!
       addCast(st, P, anchors, 'danny', 65, 450, {
         t,
-        jump: lt > 4.6 && lt < 8.6 ? Math.abs(Math.sin(t * 7)) * .95 : 0,
+        jump: lt > 5.4 && lt < 10.1 ? Math.abs(Math.sin(t * 7)) * .95 : 0,
         handL: [-3.4, -14.0], handR: [3.4, -17.0],
-        eyes: lt > 4.8 && lt < 8.4 ? 'star' : 'happy',
+        eyes: lt > 5.4 && lt < 10.0 ? 'star' : 'happy',
         mouth: mouthFor(t, 'danny', 'grin', null, true),
       });
       st.add(440, () => {
@@ -956,10 +993,10 @@
           giggle: id === 'zelie' ? 1 : 0,
           sugar: id === 'layalina' ? .9 : 0,
           steam: id === 'zaatar' ? .8 : 0,
-          drive: id === 'bertie' && lt > 15 ? .95 : 0,
+          drive: id === 'bertie' && lt > 18.2 ? .95 : 0,
           eyes: speaking ? 'star' : 'happy',
           mouth: mouthFor(t, id, 'grin'),
-          emote: id === 'zelie' && lt > 8.6 && lt < 12.2 ? 'heart' : (id === 'eve' && lt > 12.0 && lt < 15.5 ? 'spark' : undefined),
+          emote: id === 'zelie' && lt > 10.1 && lt < 13.8 ? 'heart' : (id === 'eve' && lt > 13.9 && lt < 18.2 ? 'spark' : undefined),
           emoteK: 1,
         });
       }
@@ -976,7 +1013,7 @@
       SH.front(P, t, { splitZ: 340, sunbeams: 1, evening: 0 });
     });
 
-    if (lt >= 3.2 && lt < 4.2) sfx('THUMP! THUMP!', 640, 440, 52, '#FFE066', lt - 3.2);
+    if (lt >= 4.4 && lt < 5.4) sfx('THUMP! THUMP!', 640, 440, 52, '#FFE066', lt - 4.4);
 
     locationChip('Bakdash Ice Cream · بوظة بكداش', 'Hand-Pounded Mastic & Aleppo Pistachio Booza', seg(lt, .3, 1.0) * (1 - seg(lt, 4.4, 5.2)));
 
@@ -1002,7 +1039,7 @@
       hy: lerp(572, 588, ease(p)),
     });
     const anchors = {};
-    const partyBounce = lt >= 15.5;
+    const partyBounce = lt >= 19.2;
 
     withLight(EVENING_LANTERN, () => {
       SH.back(P, t, { splitZ: 310, sunbeams: 0, evening: 1 });
@@ -1055,7 +1092,7 @@
           drive: (id === 'mashi' || id === 'bertie') ? .9 : 0,
           eyes: (speaking || partyBounce) ? 'sparkle' : 'happy',
           mouth: mouthFor(t, id, 'grin'),
-          emote: id === 'layalina' ? 'crescent' : (id === 'eve' && lt < 5.5 ? 'heart' : (id === 'zaatar' && partyBounce ? 'heart' : (id === 'mashi' && partyBounce ? 'music' : undefined))),
+          emote: id === 'layalina' ? 'crescent' : (id === 'eve' && lt < 7.3 ? 'heart' : (id === 'zaatar' && partyBounce ? 'heart' : (id === 'mashi' && partyBounce ? 'music' : undefined))),
           emoteK: 1,
         });
       });
@@ -1143,20 +1180,22 @@
   }
 
   scene({
-    duration: 170,
+    duration: 214,
     fps: 24,
     bpm: 108,
+    extraBottom: 112,
+    drawFooter: drawArabicFooter,
     shots: [
       [0, shot01_arrival],
-      [10, shot02_airport_surprise],
-      [28, shot03_umayyad_courtyard],
-      [48, shot04_umayyad_interior],
-      [64, shot05_azm_courtyard],
-      [86, shot06_azm_qaa],
-      [102, shot07_souq_afternoon],
-      [126, shot08_bakdash_booza],
-      [146, shot09_evening_finale],
-      [164, shot10_closing],
+      [12.5, shot02_airport_surprise],
+      [33.5, shot03_umayyad_courtyard],
+      [59.5, shot04_umayyad_interior],
+      [80, shot05_azm_courtyard],
+      [108, shot06_azm_qaa],
+      [128.5, shot07_souq_afternoon],
+      [161.5, shot08_bakdash_booza],
+      [184.5, shot09_evening_finale],
+      [208, shot10_closing],
     ],
   });
 })();

@@ -14,10 +14,33 @@
   asset({
     title: 'Palm Pals Adventures in Syria',
     logline: 'Jenna, Danny, and the Palm Pals travel to Damascus, meet Arabic Palm Pals Layalina, Mashi, and Zaatar at the airport, and tour the Umayyad Mosque, Al-Azm Palace, and Souq al-Hamidiyah.',
-    files: ['scene.js'],
+    files: ['voice.js', 'scene.js'],
     docs: 'README.md',
     cast: ['jenna', 'danny', 'palm_pals', 'arabic_palm_pals'],
     locations: ['damascus_airport', 'umayyad_mosque', 'al_azm_palace', 'souq_al_hamidiyah'],
+    tts: {                                         // scripts/tts_gemini.mjs scene78_palm_pals_syria
+      model: 'gemini-3.1-flash-tts-preview',
+      level: .62,
+      duck: .34,
+      tempo: 1.15,
+      maxTempo: 1.32,
+      gap: .35,
+      shotMargin: .15,
+      retime: 'fit',
+      shots: [0, 12.5, 33.5, 59.5, 80, 108, 128.5, 161.5, 184.5, 208, 214],
+      voices: {
+        jenna: { voice: 'Leda', style: "Say in a cheerful, expressive 9-year-old girl's voice, lively and natural, at an upbeat cartoon pace:" },
+        danny: { voice: 'Puck', style: "Say in an energetic, playful 6-year-old boy's voice full of excitement and wonder, lively cartoon pace:" },
+        eve: { voice: 'Aoede', style: "Say in a bright, warm, curious animated plushie voice, friendly and upbeat:" },
+        zelie: { voice: 'Laomedeia', style: "Say in a bubbly, giggly, delighted little cartoon plushie voice, light and sparkly:" },
+        kringle: { voice: 'Callirrhoe', style: "Say in a warm, cozy, cheerful animated plushie voice, gentle and upbeat:" },
+        crumble: { voice: 'Zephyr', style: "Say in a playful, bright, wide-eyed animated plushie voice, lively and amazed:" },
+        bertie: { voice: 'Iapetus', style: "Say with a cheerful, jovial British London accent as a proud little animated red bus, brisk and upbeat:" },
+        layalina: { voice: 'Sulafat', style: "Say in a warm, gracious female voice with a gentle Syrian Levantine accent in clear English, pronouncing Arabic names authentically, lively and welcoming:" },
+        mashi: { voice: 'Fenrir', style: "Say in an upbeat, energetic male cartoon voice with a cheerful Syrian Levantine accent in clear English, friendly and brisk:" },
+        zaatar: { voice: 'Achird', style: "Say in a warm, friendly, enthusiastic male storyteller voice with a gentle Syrian Levantine accent in clear English, pronouncing Arabic names authentically, lively pace:" },
+      },
+    },
     music: {
       prompt: 'Joyful, sun-drenched storybook travel score blending light oud-inspired plucks, playful pizzicato, sparkling marimba, and warm orchestral swells: upbeat takeoff energy at Damascus Airport, bright surprise fanfare for meeting the Arabic Palm Pals, serene wondrous chimes at the Umayyad Mosque, cheerful rhythmic bounce at Al-Azm Palace, bustling festive bazaar groove in Souq al-Hamidiyah, and a heartwarming golden evening finale.',
       bpm: 108,
@@ -25,90 +48,90 @@
       motif: [0, 2, 4, 5, 7, 5, 4, 2],
       chords: [0, 3, 4, 0, 5, 3, 4, 0],
       sections: [
-        { at: 0, energy: .55 },    // Airport arrival & title
-        { at: 10, energy: .64 },   // Meeting the Arabic Palm Pals!
-        { at: 28, energy: .46 },   // Umayyad Mosque courtyard wonder
-        { at: 48, energy: .26 },   // Prayer Hall peaceful reverie
-        { at: 64, energy: .56 },   // Al-Azm Palace courtyard fun
-        { at: 86, energy: .38 },   // Al-Azm Qa'a interior art
-        { at: 102, energy: .68 },  // Souq al-Hamidiyah bustle
-        { at: 126, energy: .74 },  // Bakdash booza celebration!
-        { at: 146, energy: .52 },  // Evening lanterns & friendship finale
-        { at: 164, energy: .34 },  // Closing card & iris out
+        { at: 0, energy: .55 },     // Airport arrival & title
+        { at: 12.5, energy: .64 },  // Meeting the Arabic Palm Pals!
+        { at: 33.5, energy: .46 },  // Umayyad Mosque courtyard wonder
+        { at: 59.5, energy: .26 },  // Prayer Hall peaceful reverie
+        { at: 80.0, energy: .56 },  // Al-Azm Palace courtyard fun
+        { at: 108.0, energy: .38 }, // Al-Azm Qa'a interior art
+        { at: 128.5, energy: .68 }, // Souq al-Hamidiyah bustle
+        { at: 161.5, energy: .74 }, // Bakdash booza celebration!
+        { at: 184.5, energy: .52 }, // Evening lanterns & friendship finale
+        { at: 208.0, energy: .34 }, // Closing card & iris out
       ],
       cues: [
         { at: 0.4, type: 'harp' },
-        { at: 10.2, type: 'pop' },
-        { at: 14.0, type: 'ding' },
-        { at: 20.6, type: 'pop' },
-        { at: 23.8, type: 'whistle' },
-        { at: 28.2, type: 'whoosh' },
-        { at: 36.6, type: 'harp' },
-        { at: 48.1, type: 'harp' },
-        { at: 64.2, type: 'whoosh' },
-        { at: 65.1, type: 'pop' },
-        { at: 81.2, type: 'bonk' },
-        { at: 86.2, type: 'harp' },
-        { at: 102.2, type: 'whoosh' },
-        { at: 103.0, type: 'harp' },
-        { at: 126.2, type: 'ding' },
-        { at: 129.8, type: 'pop' },
-        { at: 146.2, type: 'harp' },
-        { at: 162.0, type: 'applause', dur: 3.0, level: .62 },
-        { at: 167.5, type: 'harp' },
+        { at: 12.7, type: 'pop' },
+        { at: 16.8, type: 'ding' },
+        { at: 24.9, type: 'pop' },
+        { at: 28.5, type: 'whistle' },
+        { at: 33.7, type: 'whoosh' },
+        { at: 44.3, type: 'harp' },
+        { at: 59.6, type: 'harp' },
+        { at: 80.2, type: 'whoosh' },
+        { at: 81.1, type: 'pop' },
+        { at: 102.4, type: 'bonk' },
+        { at: 108.2, type: 'harp' },
+        { at: 128.7, type: 'whoosh' },
+        { at: 129.5, type: 'harp' },
+        { at: 161.7, type: 'ding' },
+        { at: 166.0, type: 'pop' },
+        { at: 184.7, type: 'harp' },
+        { at: 204.0, type: 'applause', dur: 3.0, level: .62 },
+        { at: 211.5, type: 'harp' },
       ],
     },
     dialogue: [
-      // Shot 1: Airport Arrival (0–10)
-      { at: 3.8, speaker: 'jenna', voice: V_JENNA, text: 'We made it to *Damascus*! Ready to explore?', cps: 20, hold: 1.2 },
-      { at: 7.1, speaker: 'eve', voice: V_EVE, text: "I've got the whole world on me—let's see *Syria*!", cps: 22, hold: 1.0 },
-      // Shot 2: Airport Surprise — Meeting the Arabic Palm Pals (10–28)
-      { at: 10.6, speaker: 'layalina', voice: V_LAYALINA, text: '*Ahlan wa Sahlan!* Welcome to Damascus, friends!', cps: 20, hold: 1.2 },
-      { at: 14.1, speaker: 'jenna', voice: V_JENNA, text: 'Wait—there are *Arabic Palm Pals* too?!', cps: 20, hold: 1.1 },
-      { at: 17.2, speaker: 'zaatar', voice: V_ZAATAR, text: "I'm *Zaatar*, she's *Layalina*, and that's *Mashi*!", cps: 20, hold: 1.2 },
-      { at: 20.8, speaker: 'bertie', voice: V_BERTIE, text: 'BEEP-BEEP! Another *bus* pal?! Brilliant!', cps: 21, hold: 1.1 },
-      { at: 24.0, speaker: 'mashi', voice: V_MASHI, text: 'TOOT-TOOT! Follow me to *Old Damascus*!', cps: 21, hold: 1.4 },
-      // Shot 3: Umayyad Mosque Courtyard (28–48)
-      { at: 29.0, speaker: 'danny', voice: V_DANNY, text: 'Whoa! This marble courtyard shines like *glass*!', cps: 20, hold: 1.2 },
-      { at: 32.7, speaker: 'layalina', voice: V_LAYALINA, text: 'Built over *1,300 years* ago—the Great Umayyad Mosque!', cps: 21, hold: 1.3 },
-      { at: 36.7, speaker: 'eve', voice: V_EVE, text: 'Look! A golden *palm tree* mosaic—for Palm Pals!', cps: 21, hold: 1.2 },
-      { at: 40.6, speaker: 'zaatar', voice: V_ZAATAR, text: 'Ancient Aramean and *Roman* temples once stood right here!', cps: 22, hold: 1.3 },
-      { at: 44.6, speaker: 'crumble', voice: V_CRUMBLE, text: 'One spot with *3,000 years* of history?!', cps: 21, hold: 1.1 },
-      // Shot 4: Umayyad Mosque Prayer Hall Interior (48–64)
-      { at: 49.0, speaker: 'jenna', voice: V_JENNA, text: 'So peaceful... and look at those *chandeliers*!', cps: 20, hold: 1.2 },
-      { at: 52.8, speaker: 'layalina', voice: V_LAYALINA, text: 'Inside rests the shrine of *Prophet Yahya*—John the Baptist.', cps: 21, hold: 1.3 },
-      { at: 57.1, speaker: 'kringle', voice: V_KRINGLE, text: 'And three tall *minarets* watching over the city!', cps: 21, hold: 1.1 },
-      { at: 60.5, speaker: 'zelie', voice: V_ZELIE, text: 'Damascus really is a *living history book*!', cps: 21, hold: 1.2 },
-      // Shot 5: Al-Azm Palace Courtyard (64–86)
-      { at: 65.0, speaker: 'danny', voice: V_DANNY, text: 'WAIT! They built *striped Minecraft blocks* in real life?!', cps: 21, hold: 1.3 },
-      { at: 69.2, speaker: 'zaatar', voice: V_ZAATAR, text: "That's Damascene *ablaq* stone—Al-Azm Palace, built in *1749*!", cps: 21, hold: 1.4 },
-      { at: 73.7, speaker: 'layalina', voice: V_LAYALINA, text: 'Fountains and bitter-orange trees kept homes *cool* in summer!', cps: 22, hold: 1.3 },
-      { at: 78.0, speaker: 'zelie', voice: V_ZELIE, text: 'Ancient *air conditioning* with orange blossoms! Hehe!', cps: 22, hold: 1.2 },
-      { at: 81.8, speaker: 'mashi', voice: V_MASHI, text: 'Hey! Free *orange* on my roof rack! Souvenir!', cps: 21, hold: 1.4 },
-      // Shot 6: Al-Azm Palace Qa'a Reception Hall (86–102)
-      { at: 87.0, speaker: 'jenna', voice: V_JENNA, text: 'Look at the hand-painted *cedar ceiling*—every inch is art!', cps: 21, hold: 1.3 },
-      { at: 91.2, speaker: 'eve', voice: V_EVE, text: 'An *indoor* marble fountain too? Genius design!', cps: 21, hold: 1.2 },
-      { at: 94.8, speaker: 'kringle', voice: V_KRINGLE, text: 'These crimson *cushions* look super cozy!', cps: 21, hold: 1.1 },
-      { at: 98.2, speaker: 'zaatar', voice: V_ZAATAR, text: 'Save your energy—next is the *sweetest* street in town!', cps: 22, hold: 1.3 },
-      // Shot 7: Souq al-Hamidiyah Afternoon (102–126)
-      { at: 103.0, speaker: 'zelie', voice: V_ZELIE, text: 'Look up! *Daytime stars* shining through the roof!', cps: 21, hold: 1.3 },
-      { at: 107.1, speaker: 'layalina', voice: V_LAYALINA, text: 'Welcome to *Souq al-Hamidiyah*—silks, spices, and treasures!', cps: 21, hold: 1.3 },
-      { at: 111.5, speaker: 'eve', voice: V_EVE, text: 'Fun fact: the word *damask* comes from Damascus silk!', cps: 21, hold: 1.3 },
-      { at: 115.6, speaker: 'zaatar', voice: V_ZAATAR, text: 'Sumac, cardamom... and world-famous *ZAATAR*!', cps: 21, hold: 1.3 },
-      { at: 119.5, speaker: 'crumble', voice: V_CRUMBLE, text: 'Whoa—giant *Roman columns* right at the exit?!', cps: 21, hold: 1.2 },
-      { at: 123.0, speaker: 'jenna', voice: V_JENNA, text: 'The *Temple of Jupiter*—two thousand years old!', cps: 22, hold: 1.0 },
-      // Shot 8: Bakdash Booza Treat (126–146)
-      { at: 127.0, speaker: 'layalina', voice: V_LAYALINA, text: 'No Damascus tour is complete without *Bakdash booza*!', cps: 21, hold: 1.3 },
-      { at: 131.0, speaker: 'danny', voice: V_DANNY, text: 'Whoa!! This pistachio ice cream *stretches*!', cps: 20, hold: 1.3 },
-      { at: 134.8, speaker: 'zelie', voice: V_ZELIE, text: 'Mmm! *Best* ice cream on Earth!', cps: 20, hold: 1.2 },
-      { at: 138.2, speaker: 'eve', voice: V_EVE, text: 'Hey, I *AM* Earth—and I approve!', cps: 20, hold: 1.2 },
-      { at: 141.6, speaker: 'bertie', voice: V_BERTIE, text: 'Five stars! Better than London tea!', cps: 20, hold: 1.4 },
-      // Shot 9: Evening Lanterns Finale (146–164)
-      { at: 147.0, speaker: 'eve', voice: V_EVE, text: 'Roman stone, Umayyad gold, palaces... and the *sweetest* friends!', cps: 22, hold: 1.4 },
-      { at: 151.8, speaker: 'jenna', voice: V_JENNA, text: 'I drew all *ten* of us! Best travel comic ever!', cps: 21, hold: 1.3 },
-      { at: 155.5, speaker: 'mashi', voice: V_MASHI, text: 'Come back anytime—my *roof rack* is always ready!', cps: 22, hold: 1.2 },
-      { at: 159.1, speaker: 'danny', voice: V_DANNY, text: 'Deal! Right after I build *Al-Azm Palace* in Minecraft!', cps: 22, hold: 1.2 },
-      { at: 162.4, speaker: 'layalina', voice: V_LAYALINA, text: '*Yalla!* Until our next adventure!', cps: 21, hold: 1.4 },
+      // Shot 1: Airport Arrival (0–12.5)
+      { at: 3.8, speaker: 'jenna', voice: V_JENNA, text: 'We made it to *Damascus*! Ready to explore?', ar: 'وصلنا إلى دمشق! هل أنتم مستعدون للاستكشاف؟', cps: 13.63, hold: 0.35 },
+      { at: 7.36, speaker: 'eve', voice: V_EVE, text: "I've got the whole world on me—let's see *Syria*!", ar: 'العالم كله مرسوم عليّ... هيّا نكتشف سوريا!', cps: 12.48, hold: 1 },
+      // Shot 2: Airport Surprise — Meeting the Arabic Palm Pals (12.5–33.5)
+      { at: 13.1, speaker: 'layalina', voice: V_LAYALINA, text: '*Ahlan wa Sahlan!* Welcome to Damascus, friends!', ar: 'أهلاً وسهلاً بكم في دمشق يا أصدقاء!', cps: 13.99, hold: 0.35 },
+      { at: 16.94, speaker: 'jenna', voice: V_JENNA, text: 'Wait—there are *Arabic Palm Pals* too?!', ar: 'لحظة... هل يوجد بالم بالز عرب أيضاً؟!', cps: 12.37, hold: 0.35 },
+      { at: 20.48, speaker: 'zaatar', voice: V_ZAATAR, text: "I'm *Zaatar*, she's *Layalina*, and that's *Mashi*!", ar: 'أنا زعتر، وهذه ليالينا، وذلك ماشي!', cps: 11.15, hold: 0.35 },
+      { at: 25.07, speaker: 'bertie', voice: V_BERTIE, text: 'BEEP-BEEP! Another *bus* pal?! Brilliant!', ar: 'بيب بيب! صديق حافلة آخر؟! رائع!', cps: 12.44, hold: 0.35 },
+      { at: 28.76, speaker: 'mashi', voice: V_MASHI, text: 'TOOT-TOOT! Follow me to *Old Damascus*!', ar: 'توت توت! اتبعوني إلى دمشق القديمة!', cps: 10.91, hold: 1 },
+      // Shot 3: Umayyad Mosque Courtyard (33.5–59.5)
+      { at: 34.5, speaker: 'danny', voice: V_DANNY, text: 'Whoa! This marble courtyard shines like *glass*!', ar: 'واو! هذه الساحة الرخامية تلمع مثل الزجاج!', cps: 11.71, hold: 0.35 },
+      { at: 38.98, speaker: 'layalina', voice: V_LAYALINA, text: 'Built over *1,300 years* ago—the Great Umayyad Mosque!', ar: 'بُني قبل أكثر من ١٣٠٠ عام... الجامع الأموي الكبير!', cps: 10.49, hold: 0.35 },
+      { at: 44.49, speaker: 'eve', voice: V_EVE, text: 'Look! A golden *palm tree* mosaic—for Palm Pals!', ar: 'انظروا! فسيفساء نخلة ذهبية... تليق بـ بالم بالز!', cps: 9.19, hold: 0.35 },
+      { at: 50.05, speaker: 'zaatar', voice: V_ZAATAR, text: 'Ancient Aramean and *Roman* temples once stood right here!', ar: 'قامت هنا قديماً معابد آرامية ورومانية عريقة!', cps: 13.68, hold: 0.35 },
+      { at: 54.7, speaker: 'crumble', voice: V_CRUMBLE, text: 'One spot with *3,000 years* of history?!', ar: 'مكان واحد يجمع ثلاثة آلاف عام من التاريخ؟!', cps: 10.1, hold: 0.72 },
+      // Shot 4: Umayyad Mosque Prayer Hall Interior (59.5–80.0)
+      { at: 60.5, speaker: 'jenna', voice: V_JENNA, text: 'So peaceful... and look at those *chandeliers*!', ar: 'ما أهدأ هذا المكان... وانظروا إلى تلك الثريات!', cps: 11.55, hold: 0.35 },
+      { at: 64.95, speaker: 'layalina', voice: V_LAYALINA, text: 'Inside rests the shrine of *Prophet Yahya*—John the Baptist.', ar: 'وفي الداخل مقام النبي يحيى عليه السلام.', cps: 12.72, hold: 0.35 },
+      { at: 70.06, speaker: 'kringle', voice: V_KRINGLE, text: 'And three tall *minarets* watching over the city!', ar: 'وثلاث مآذن شامخة تطل على المدينة!', cps: 12.7, hold: 0.35 },
+      { at: 74.31, speaker: 'zelie', voice: V_ZELIE, text: 'Damascus really is a *living history book*!', ar: 'دمشق حقاً كتاب تاريخ حيّ!', cps: 9.25, hold: 0.94 },
+      // Shot 5: Al-Azm Palace Courtyard (80.0–108.0)
+      { at: 81, speaker: 'danny', voice: V_DANNY, text: 'WAIT! They built *striped Minecraft blocks* in real life?!', ar: 'لحظة! هل بنوا مكعبات ماينكرافت المخططة في الحقيقة؟!', cps: 12.88, hold: 0.35 },
+      { at: 85.9, speaker: 'zaatar', voice: V_ZAATAR, text: "That's Damascene *ablaq* stone—Al-Azm Palace, built in *1749*!", ar: 'هذا حجر الأبلق الدمشقي... قصر العظم الذي بُني عام ١٧٤٩!', cps: 9.9, hold: 0.35 },
+      { at: 92.31, speaker: 'layalina', voice: V_LAYALINA, text: 'Fountains and bitter-orange trees kept homes *cool* in summer!', ar: 'كانت النوافير وأشجار النارنج تلطّف الجو في الصيف!', cps: 13.02, hold: 0.35 },
+      { at: 97.47, speaker: 'zelie', voice: V_ZELIE, text: 'Ancient *air conditioning* with orange blossoms! Hehe!', ar: 'تكييف قديم بعطر زهر النارنج! هيهي!', cps: 10.92, hold: 0.35 },
+      { at: 102.78, speaker: 'mashi', voice: V_MASHI, text: 'Hey! Free *orange* on my roof rack! Souvenir!', ar: 'هيه! برتقالة مجانية على السطح! أجمل تذكار!', cps: 10.6, hold: 0.84 },
+      // Shot 6: Al-Azm Palace Qa'a Reception Hall (108.0–128.5)
+      { at: 109, speaker: 'jenna', voice: V_JENNA, text: 'Look at the hand-painted *cedar ceiling*—every inch is art!', ar: 'انظروا إلى سقف خشب الأرز المرسوم يدوياً... كل تفصيل لوحة فنية!', cps: 13.73, hold: 0.35 },
+      { at: 113.7, speaker: 'eve', voice: V_EVE, text: 'An *indoor* marble fountain too? Genius design!', ar: 'ونافورة رخامية داخل البيت أيضاً؟ تصميم عبقري!', cps: 10.07, hold: 0.35 },
+      { at: 118.72, speaker: 'kringle', voice: V_KRINGLE, text: 'These crimson *cushions* look super cozy!', ar: 'هذه الوسائد القرمزية تبدو مريحة جداً!', cps: 11.42, hold: 0.35 },
+      { at: 122.69, speaker: 'zaatar', voice: V_ZAATAR, text: 'Save your energy—next is the *sweetest* street in town!', ar: 'وفّروا نشاطكم... المحطة القادمة هي أحلى شارع في دمشق!', cps: 11.74, hold: 0.97 },
+      // Shot 7: Souq al-Hamidiyah Afternoon (128.5–161.5)
+      { at: 129.5, speaker: 'zelie', voice: V_ZELIE, text: 'Look up! *Daytime stars* shining through the roof!', ar: 'انظروا للأعلى! نجوم نهارية تتلألأ من السقف!', cps: 10.41, hold: 0.35 },
+      { at: 134.66, speaker: 'layalina', voice: V_LAYALINA, text: 'Welcome to *Souq al-Hamidiyah*—silks, spices, and treasures!', ar: 'أهلاً بكم في سوق الحميدية... حرير وتوابل وكنوز!', cps: 11.77, hold: 0.35 },
+      { at: 140.14, speaker: 'eve', voice: V_EVE, text: 'Fun fact: the word *damask* comes from Damascus silk!', ar: 'معلومة جميلة: كلمة «داماسك» جاءت من الحرير الدمشقي!', cps: 10.31, hold: 0.35 },
+      { at: 145.64, speaker: 'zaatar', voice: V_ZAATAR, text: 'Sumac, cardamom... and world-famous *ZAATAR*!', ar: 'سمّاق وهيل... والزعتر الدمشقي الشهير عالمياً!', cps: 7.99, hold: 0.35 },
+      { at: 151.57, speaker: 'crumble', voice: V_CRUMBLE, text: 'Whoa—giant *Roman columns* right at the exit?!', ar: 'واو... أعمدة رومانية عملاقة عند مخرج السوق؟!', cps: 11.52, hold: 0.35 },
+      { at: 155.94, speaker: 'jenna', voice: V_JENNA, text: 'The *Temple of Jupiter*—two thousand years old!', ar: 'إنه معبد جوبيتر... عمره ألفا عام!', cps: 10.52, hold: 0.96 },
+      // Shot 8: Bakdash Booza Treat (161.5–184.5)
+      { at: 162.5, speaker: 'layalina', voice: V_LAYALINA, text: 'No Damascus tour is complete without *Bakdash booza*!', ar: 'لا تكتمل جولة دمشق من دون بوظة بكداش!', cps: 12.59, hold: 0.35 },
+      { at: 167.1, speaker: 'danny', voice: V_DANNY, text: 'Whoa!! This pistachio ice cream *stretches*!', ar: 'واو!! هذه البوظة بالفستق تتمطّط!', cps: 10.14, hold: 0.35 },
+      { at: 171.8, speaker: 'zelie', voice: V_ZELIE, text: 'Mmm! *Best* ice cream on Earth!', ar: 'ممم! أطيب بوظة على وجه الأرض!', cps: 9.09, hold: 0.35 },
+      { at: 175.54, speaker: 'eve', voice: V_EVE, text: 'Hey, I *AM* Earth—and I approve!', ar: 'هيه، أنا الأرض نفسها... وأوافق تماماً!', cps: 7.76, hold: 0.35 },
+      { at: 179.96, speaker: 'bertie', voice: V_BERTIE, text: 'Five stars! Better than London tea!', ar: 'خمس نجوم! أطيب حتى من شاي لندن!', cps: 10.66, hold: 0.94 },
+      // Shot 9: Evening Lanterns Finale (184.5–208.0)
+      { at: 185.5, speaker: 'eve', voice: V_EVE, text: 'Roman stone, Umayyad gold, palaces... and the *sweetest* friends!', ar: 'أحجار رومانية وذهب أموي وقصور... وأطيب الأصدقاء!', cps: 10.45, hold: 0.35 },
+      { at: 192.08, speaker: 'jenna', voice: V_JENNA, text: 'I drew all *ten* of us! Best travel comic ever!', ar: 'رسمتنا جميعاً... نحن العشرة! أجمل قصة مصوّرة لرحلة!', cps: 12.33, hold: 0.35 },
+      { at: 196.28, speaker: 'mashi', voice: V_MASHI, text: 'Come back anytime—my *roof rack* is always ready!', ar: 'عودوا في أي وقت... سطحي جاهز دائماً!', cps: 14.25, hold: 0.35 },
+      { at: 200.13, speaker: 'danny', voice: V_DANNY, text: 'Deal! Right after I build *Al-Azm Palace* in Minecraft!', ar: 'اتفقنا! فور أن أبني قصر العظم في ماينكرافت!', cps: 15.23, hold: 0.35 },
+      { at: 204.16, speaker: 'layalina', voice: V_LAYALINA, text: '*Yalla!* Until our next adventure!', ar: 'يلّا! إلى مغامرتنا القادمة!', cps: 11.54, hold: 0.75 },
     ],
   });
 })();

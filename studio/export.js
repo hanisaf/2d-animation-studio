@@ -8,11 +8,12 @@
 //
 //   const blob = await exportVideo({ scenes: ['scene01_juggling'], bitrate: 8e6, onProgress: (p, msg) => …, signal })
 
-// Probe the best WebCodecs H.264 profile supported at 1920x1080 (returns codec string or null).
-async function probeVideoCodec({ fps = 24, bitrate = 14e6 } = {}) {
+// Probe the best WebCodecs H.264 profile supported at the active canvas size (returns codec string or null).
+async function probeVideoCodec({ fps = 24, bitrate = 14e6, height } = {}) {
   if (!('VideoEncoder' in window) || !window.Mp4Muxer) return null;
-  for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42002a']) {
-    const cfg = { codec, width: W, height: H, bitrate, framerate: fps, avc: { format: 'avc' } };
+  const encH = height || X?.canvas?.height || H;
+  for (const codec of ['avc1.640032', 'avc1.64002a', 'avc1.640028', 'avc1.4d0032', 'avc1.4d002a', 'avc1.4d0028', 'avc1.420032', 'avc1.42002a']) {
+    const cfg = { codec, width: W, height: encH, bitrate, framerate: fps, avc: { format: 'avc' } };
     try {
       if ((await VideoEncoder.isConfigSupported(cfg)).supported) return codec;
     } catch {}
@@ -25,17 +26,20 @@ async function probeVideoCodec({ fps = 24, bitrate = 14e6 } = {}) {
 async function exportVideoRange({ id, startFrame, endFrame, fps, bitrate = 14e6, codec } = {}) {
   const sc = await requireScene(id);
   useScene(id);
+  const canvas = X.canvas;
+  const encH = typeof sceneCanvasHeight === 'function' ? sceneCanvasHeight(sc) : H;
+  if (canvas.width !== W || canvas.height !== encH) { canvas.width = W; canvas.height = encH; X = canvas.getContext('2d'); if (typeof _trackCtx === 'function') _trackCtx(X); }
   fps = fps ?? sc.fps ?? 24;
-  codec = codec || await probeVideoCodec({ fps, bitrate });
+  codec = codec || await probeVideoCodec({ fps, bitrate, height: encH });
   if (!codec) throw new Error('WebCodecs H.264 encoder unavailable');
   const muxer = new Mp4Muxer.Muxer({
     target: new Mp4Muxer.ArrayBufferTarget(), fastStart: 'in-memory', firstTimestampBehavior: 'offset',
-    video: { codec: 'avc', width: W, height: H, frameRate: fps },
+    video: { codec: 'avc', width: W, height: encH, frameRate: fps },
   });
   let encErr = null;
   const venc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => { encErr = e; } });
-  venc.configure({ codec, width: W, height: H, bitrate, framerate: fps, avc: { format: 'avc' } });
-  const canvas = X.canvas, us = 1e6 / fps, total = endFrame - startFrame;
+  venc.configure({ codec, width: W, height: encH, bitrate, framerate: fps, avc: { format: 'avc' } });
+  const us = 1e6 / fps, total = endFrame - startFrame;
   try {
     for (let i = 0; i < total; i++) {
       if (encErr) throw encErr;
@@ -82,17 +86,19 @@ async function exportVideo({ scenes, fps, bitrate = 8e6, onProgress = () => {}, 
     if (!aCfg) warnings.push('no AAC/Opus audio encoder in this browser: exported without sound');
   }
 
-  // ---- video encoder: best H.264 profile the browser supports at 1080p ----
+  // ---- video encoder: best H.264 profile the browser supports at the active canvas size ----
+  const encH = Math.max(...list.map(c => (typeof sceneCanvasHeight === 'function' ? sceneCanvasHeight(c.scene) : H)));
+  if (X.canvas.width !== W || X.canvas.height !== encH) { X.canvas.width = W; X.canvas.height = encH; X = X.canvas.getContext('2d'); if (typeof _trackCtx === 'function') _trackCtx(X); }
   let vCfg = null;
-  for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42002a']) {
-    const cfg = { codec, width: W, height: H, bitrate, framerate: fps, avc: { format: 'avc' } };
+  for (const codec of ['avc1.640032', 'avc1.64002a', 'avc1.640028', 'avc1.4d0032', 'avc1.4d002a', 'avc1.4d0028', 'avc1.420032', 'avc1.42002a']) {
+    const cfg = { codec, width: W, height: encH, bitrate, framerate: fps, avc: { format: 'avc' } };
     if ((await VideoEncoder.isConfigSupported(cfg)).supported) { vCfg = cfg; break; }
   }
-  if (!vCfg) throw new Error('This browser cannot encode H.264 at 1920×1080');
+  if (!vCfg) throw new Error(`This browser cannot encode H.264 at ${W}×${encH}`);
 
   const muxer = new Mp4Muxer.Muxer({
     target: new Mp4Muxer.ArrayBufferTarget(), fastStart: 'in-memory', firstTimestampBehavior: 'offset',
-    video: { codec: 'avc', width: W, height: H, frameRate: fps },
+    video: { codec: 'avc', width: W, height: encH, frameRate: fps },
     audio: aCfg ? { codec: aCfg.mux, numberOfChannels: 2, sampleRate: SR } : undefined,
   });
   let encErr = null;

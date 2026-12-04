@@ -13,5 +13,6 @@ series({
     'scene77_palm_pals_adventure',
     'scene77_palm_pals_adventure_storybook',
     'scene78_palm_pals_syria',
+    'scene78_palm_pals_syria_storybook',
   ],
 });
