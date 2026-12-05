@@ -154,6 +154,11 @@ async function buildSceneAudioChunk(sc, sampleRate, musicOffset = 0) {
       else if (cue.type === 'drumroll') drumroll(at, cue.dur ?? 1);                      // a snare roll that builds to the next hit
       else if (cue.type === 'splash') splash(at, cue.level ?? 1);                       // a bath splash: a thump and a spray of water
       else if (cue.type === 'harp') for (let i = 0; i < 12; i++) bell(at + i * .055, 2 + i, .05 + .004 * i, 1.1);   // a rising glissando (into or out of a story)
+      else if (cue.type === 'clay_step') { const lv = cue.level ?? 1, pn = cue.pan ?? 0; thump(at, .075 * lv); noiseHit(at + .005, .042, .085 * lv, 760 + 180 * hash(at * 13.7), 1.5, pn); }
+      else if (cue.type === 'wood_tap') { const lv = cue.level ?? 1, pn = cue.pan ?? 0, p = cue.pitch ?? 1; tone(at, .046, 510 * p, .13 * lv, 'triangle', pn, 4); noiseHit(at, .024, .08 * lv, 1750 * p, 2.2, pn); }
+      else if (cue.type === 'felt_rustle') { const lv = cue.level ?? 1, pn = cue.pan ?? 0; for (let i = 0; i < 4; i++) noiseHit(at + i * .026, .055, .065 * lv * (1 - i * .16), 1850 + i * 280, 1.1, pn); }
+      else if (cue.type === 'prop_plop') { const lv = cue.level ?? 1, pn = cue.pan ?? 0; thump(at, .09 * lv); tone(at + .008, .065, 290, .09 * lv, 'sine', pn, 3); tone(at + .032, .075, 470, .10 * lv, 'sine', pn, 4); }
+      else if (cue.type === 'shutter_click') { const lv = cue.level ?? 1; noiseHit(at, .016, .09 * lv, 3400, 2.6, -.08); noiseHit(at + .022, .018, .07 * lv, 2600, 2.4, .08); }
     }
     // filtered bursts from one shared, seeded noise buffer (deterministic: the same soundtrack every render)
     function noiseHit(at, dur, level, freq, q = 1.2, pan = 0) {

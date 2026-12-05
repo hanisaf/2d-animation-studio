@@ -1,0 +1,48 @@
+// scenes/sami_shorts/scene80_stopmotion_puppet_show/asset.js
+asset({
+  title: 'The Clay Apple Checkup (Stop-Motion)',
+  logline: 'Handcrafted hybrid 2.5D stop-motion showcase: clay-and-felt articulated puppets of Doctor Sami and Jenna explore a balsa-wood miniature clinic with stepped 12fps motion, replacement mouths, and tabletop foley.',
+  files: [
+    'art/puppets/sami_clay/puppet.js',
+    'art/puppets/jenna_felt/puppet.js',
+    'scene.js',
+  ],
+  docs: 'README.md',
+  cast: ['sami', 'jenna'],
+  locations: [],
+  music: {
+    prompt: 'Playful handcrafted stop-motion miniature workshop tune: warm wooden marimba plucks, gentle music-box bells, pizzicato bass, and tactile tabletop clay/felt foley.',
+    bpm: 104,
+    tonic: 60,
+    motif: [0, 2, 4, 7, 4, 2, 5, 4],
+    chords: [0, 3, 4, 0, 5, 3, 4, 0],
+    sections: [
+      { at: 0.0, energy: 0.52 },
+      { at: 5.2, energy: 0.64 },
+      { at: 10.4, energy: 0.58 },
+      { at: 13.8, energy: 0.36 },
+    ],
+    cues: [
+      { at: 0.12, type: 'shutter_click', level: 0.9 },
+      { at: 0.48, type: 'clay_step', pan: -0.22 },
+      { at: 0.88, type: 'clay_step', pan: -0.18 },
+      { at: 1.28, type: 'clay_step', pan: -0.14 },
+      { at: 1.65, type: 'felt_rustle', pan: 0.20 },
+      { at: 2.35, type: 'clay_step', pan: 0.18 },
+      { at: 5.22, type: 'shutter_click', level: 0.75 },
+      { at: 5.55, type: 'felt_rustle', pan: 0.22 },
+      { at: 7.85, type: 'wood_tap', pan: -0.05, pitch: 1.08 },
+      { at: 8.15, type: 'prop_plop', pan: -0.06, level: 1.1 },
+      { at: 10.42, type: 'shutter_click', level: 0.75 },
+      { at: 10.80, type: 'felt_rustle', pan: -0.15 },
+      { at: 13.10, type: 'pop' },
+      { at: 14.55, type: 'shutter_click', level: 1.15 },
+    ],
+  },
+  dialogue: [
+    { speaker: 'sami',  at: 0.55, cps: 19, hold: 1.15, text: 'Welcome to our *clay* and *felt* miniature clinic, Jenna!' },
+    { speaker: 'jenna', at: 5.40, cps: 21, hold: 0.65, text: 'Whoa! Even this shiny *red apple* has tiny clay thumbprints!' },
+    { speaker: 'sami',  at: 10.55, cps: 21, hold: 0.70, text: 'One *crunchy* clay apple a day keeps the *grumpies* away!' },
+    { speaker: 'jenna', at: 13.15, cps: 20, hold: 1.10, text: '*Cut!* Print that frame!' },
+  ],
+});

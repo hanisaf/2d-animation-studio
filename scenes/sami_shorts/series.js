@@ -15,5 +15,6 @@ series({
     'scene78_palm_pals_syria',
     'scene78_palm_pals_syria_storybook',
     'scene79_palm_pals_visiting_syria',
+    'scene80_stopmotion_puppet_show',
   ],
 });

@@ -32,6 +32,15 @@ brag-output/
 !scenes/**/art/*.png
 !scenes/**/art/props/*.png
 !scenes/**/art/sprites/*.png
+!scenes/**/art/sets/*.jpg
+!scenes/**/art/sets/*.png
+!scenes/**/art/sets/*.webp
+!scenes/**/art/puppets/**/*.png
+!scenes/**/art/puppets/**/*.json
+!scenes/**/art/puppets/**/*.js
+!characters/**/puppet/**/*.png
+!characters/**/puppet/**/*.json
+!characters/**/puppet/**/*.js
 scenes/**/art/raw/
 !scenes/the_trolls/scene47_troll_analytics/alma_monsters.jpg
 

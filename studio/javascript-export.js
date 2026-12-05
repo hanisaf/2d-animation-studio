@@ -19,7 +19,7 @@ async function exportSceneJavaScript({ id, sound = false, signal, onProgress = (
   const soundtrack = sound && (sc.music || sc.dialogue?.length || sc.introMusic) ? synthesizeSceneAudio(sc) : null;
   soundtrack?.catch(() => {}); // Awaited and reported by this export below.
   onProgress(0, 'Bundling drawing engine and scene…');
-  const code = await Promise.all(['engine/core.js', 'engine/persp.js', 'engine/callout.js', 'engine/intro.js', 'engine/timeline.js'].map(read));
+  const code = await Promise.all(['engine/core.js', 'engine/persp.js', 'engine/stopmotion.js', 'engine/callout.js', 'engine/intro.js', 'engine/timeline.js'].map(read));
   // Bundle only the scene's actual cast, locations, transitive asset `uses`, and helper scenes
   // (everything except scene.js from borrowed scenes) in canonical studio load order.
   const depList = sceneDeps(id);
@@ -51,6 +51,18 @@ async function exportSceneJavaScript({ id, sound = false, signal, onProgress = (
       audio = await dataURL(await res.blob());
     }
   }
+  // Embed any stop-motion / hybrid scene image assets as data URLs so standalone bundles work 100% offline.
+  const embeddedImages = {};
+  const sceneImgUrls = typeof SM_SCENE_IMAGES !== 'undefined' && SM_SCENE_IMAGES[id] ? [...SM_SCENE_IMAGES[id]] : [];
+  if (sceneImgUrls.length) {
+    onProgress(.68, 'Embedding scene art…');
+    await Promise.all(sceneImgUrls.map(async u => {
+      stop();
+      const res = await fetch(u, { signal });
+      if (!res.ok) throw new Error('Could not embed image ' + u + ' (HTTP ' + res.status + ')');
+      embeddedImages[u] = await dataURL(await res.blob());
+    }));
+  }
   onProgress(.7, 'Embedding fonts…');
   // Freeze the exact font stylesheet and all its subsets into the download.
   const fonts = [];
@@ -70,10 +82,10 @@ async function exportSceneJavaScript({ id, sound = false, signal, onProgress = (
   }
   if (!fonts.length) throw new Error('Scene fonts were not found; reload the studio before exporting');
   stop(); onProgress(1, 'JavaScript ready');
-  const config = { id, sound: sound && !!audio, audio, fonts, fx: { m2: FX.m2, m3: FX.m3 }, intro: sc.introConfig || false };
+  const config = { id, sound: sound && !!audio, audio, fonts, images: embeddedImages, fx: { m2: FX.m2, m3: FX.m3 }, intro: sc.introConfig || false };
   const source = '// Safadi Animation Studio — ' + id + (sound ? ' (with sound)' : ' (without sound)') + '\n' +
     '// Embed: <script src="' + id + (sound ? '.with-sound.js' : '.silent.js') + '" data-mount="#animation" data-loop="true"></script>\n' +
-    '(function () {\n"use strict";\nconst config = ' + JSON.stringify(config) + ';\n' +
+    '(function () {\n"use strict";\nconst config = ' + JSON.stringify(config) + ';\nconst SM_EMBEDDED_IMAGES = config.images || {};\n' +
     'let fontReady;\nasync function createPlayer(target, options = {}) {\n' + code.join('\n;\n') + '\n' +
     sceneJavaScriptPlayer.toString() + '\nreturn await sceneJavaScriptPlayer(config, target, options, () => fontReady ||= Promise.all(config.fonts.map(async f => { const cache = (window.SafadiScenes._fonts ||= Object.create(null)); const k = f.family + "|" + f.descriptors.weight + "|" + f.descriptors.style + "|" + f.descriptors.unicodeRange; return cache[k] ||= (async () => { const face = new FontFace(f.family, "url(" + f.src + ")", f.descriptors); await face.load(); document.fonts.add(face); })(); })));\n}\n' +
     'window.SafadiScenes ||= Object.create(null);\nwindow.SafadiScenes[config.id] = Object.freeze({ id: config.id, mount: createPlayer, sound: config.sound });\n' +
@@ -130,6 +142,7 @@ async function sceneJavaScriptPlayer(config, target, options, loadFonts) {
   }
   useScene(config.id);
   const sc = SCENE, fps = sc.fps || 24;
+  if (sc?.ready) await Promise.resolve(sc.ready).catch(() => {});
   let t = 0, playing = false, destroyed = false, raf = 0, origin = 0, generation = 0, lastFrame = -1;
   let muted = options.muted !== false, playbackRate = 1;
   let audio = config.sound ? new Audio() : null, audioBlobUrl = null, soundActive = false, soundGeneration = 0;
@@ -301,6 +314,7 @@ async function sceneJavaScriptPlayer(config, target, options, loadFonts) {
     if (audioBlobUrl) { try { URL.revokeObjectURL(audioBlobUrl); } catch {} audioBlobUrl = null; }
     if (audio) { audio.removeAttribute('src'); audio.load(); }
     if (typeof disposeCalloutCache === 'function') disposeCalloutCache();
+    if (typeof disposeStopMotion === 'function') disposeStopMotion();
     if (typeof clearStaticLayers === 'function') clearStaticLayers();
     if (typeof _layers !== 'undefined') {
       for (let i = 0; i < _layers.length; i++) if (_layers[i]) { _layers[i].width = 0; _layers[i].height = 0; }
