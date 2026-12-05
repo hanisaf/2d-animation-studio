@@ -17,7 +17,7 @@
 //   seed:   number (picks a pal when pal is omitted, and staggers auto-blink / bob phase)
 //   Pose:   dy (+ down) · jump (units up) · sq (squash; − stretches) · rot · flip · sx · bounce (0..1 idle bob) · sway (0..1 gentle rock)
 //   Limbs:  armL / armR (rad; +armL lifts left hand up, −armR lifts right hand up) · footL / footR (rad) · noArms · noFeet
-//   Face:   eyes: 'open' | 'happy' | 'closed' | 'wink' | 'wide' | 'sparkle' | 'star' | 'sleepy'
+//   Face:   eyes: 'open' | 'happy' | 'closed' | 'wink' | 'wide' | 'sparkle' | 'star' | 'sleepy' | 'squeeze'
 //           lookX / lookY (−1..1) · blink (0..1 or false) · brows: 'none' | 'up' | 'worried' | 'angry'
 //           mouth: 'smile' | 'grin' | 'laugh' | 'open' | 'o' | 'O' | 'flat' | 'frown' | 'cat' (works with lipFlap)
 //           blush: true (default) | false | 0..1
@@ -186,6 +186,10 @@ function plpFace(o, t, lw, A, cfg = {}) {
     const isWinkClosed = eKind === 'wink' && sd > 0;
     if (eKind === 'happy' || isWinkClosed) {
       line([[ex - .56, ey + .18], [ex, ey - .32], [ex + .56, ey + .18]], { stroke: PLP.bead, lw: lw * 1.45, smooth: true });
+    } else if (eKind === 'squeeze') {
+      const tip = sd < 0 ? ex + .42 : ex - .42;
+      const tail = sd < 0 ? ex - .54 : ex + .54;
+      line([[tail, ey - .38], [tip, ey], [tail, ey + .38]], { stroke: PLP.bead, lw: lw * 1.5 });
     } else if (eKind === 'closed' || blinkAmt > .72) {
       line([[ex - .54, ey + .04], [ex, ey + .24], [ex + .54, ey + .04]], { stroke: PLP.bead, lw: lw * 1.35, smooth: true });
     } else if (eKind === 'star') {

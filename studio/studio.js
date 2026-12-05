@@ -62,6 +62,49 @@
   // ---------- renderer API (used by render.mjs & scripts/build_comic.mjs) ----------
   const q = new URLSearchParams(location.search);
   const parseBool = v => !(v === '0' || v === 'false' || v === 'off');
+  const parseIntroParam = v => {
+    if (v == null) return undefined;
+    const s = String(v).toLowerCase();
+    if (s === '0' || s === 'false' || s === 'off') return false;
+    if (s === 'title') return { showTitle: true };
+    if (s === 'storybook') return { style: 'storybook' };
+    if (s === 'storybook-title' || s === 'storybook_title') return { style: 'storybook', showTitle: true };
+    return true;
+  };
+  let introQuery = q.has('intro') ? parseIntroParam(q.get('intro')) : undefined;
+  let introTitleQuery = q.has('title') ? q.get('title') : undefined;
+  let introSubtitleQuery = q.has('subtitle') ? q.get('subtitle') : undefined;
+  let introDurQuery = q.has('introDur') && Number.isFinite(+q.get('introDur')) ? +q.get('introDur') : undefined;
+  const applyIntroOverride = sc => {
+    if (!sc) return sc;
+    if (sc.isIntroScene) {
+      if ((introTitleQuery !== undefined || introSubtitleQuery !== undefined || introDurQuery !== undefined) && typeof configureStandaloneIntro === 'function') {
+        const patch = {};
+        if (introTitleQuery !== undefined) { patch.title = introTitleQuery; patch.showTitle = Boolean(introTitleQuery.trim()); }
+        if (introSubtitleQuery !== undefined) patch.subtitle = introSubtitleQuery;
+        if (introDurQuery !== undefined) patch.dur = introDurQuery;
+        configureStandaloneIntro(sc, patch);
+      }
+      return sc;
+    }
+    if (typeof applySceneIntro !== 'function') return sc;
+    if (introQuery !== undefined) {
+      if (!introQuery) return applySceneIntro(sc, false);
+      const o = typeof introQuery === 'object' ? { ...introQuery } : {};
+      if (introTitleQuery !== undefined) { o.title = introTitleQuery; o.showTitle = Boolean(introTitleQuery.trim()); }
+      if (introSubtitleQuery !== undefined) o.subtitle = introSubtitleQuery;
+      if (introDurQuery !== undefined) o.dur = introDurQuery;
+      return applySceneIntro(sc, o);
+    }
+    if ((introTitleQuery !== undefined || introSubtitleQuery !== undefined || introDurQuery !== undefined) && sc.introConfig) {
+      const o = { ...sc.introConfig };
+      if (introTitleQuery !== undefined) { o.title = introTitleQuery; o.showTitle = Boolean(introTitleQuery.trim()); }
+      if (introSubtitleQuery !== undefined) o.subtitle = introSubtitleQuery;
+      if (introDurQuery !== undefined) o.dur = introDurQuery;
+      return applySceneIntro(sc, o);
+    }
+    return sc;
+  };
   if (q.has('m2')) FX.m2 = parseBool(q.get('m2'));
   if (q.has('m3')) FX.m3 = parseBool(q.get('m3'));
   const first = ASSETS.scene[q.get('scene')] ? q.get('scene') : REGISTRY.movie[0];
@@ -70,12 +113,12 @@
     if (q.has('comic') && ASSETS.comic[q.get('comic')]) {
       ACTIVE_COMIC = await requireComic(q.get('comic'));
     } else {
-      await requireScene(first); useScene(first);
+      await requireScene(first); applyIntroOverride(SCENES[first]); useScene(first);
     }
   }
   window.setScene = async id => {
     if (!ASSETS.scene[id]) throw new Error('unknown scene ' + id);
-    await requireScene(id); useScene(id);
+    await requireScene(id); applyIntroOverride(SCENES[id]); useScene(id);
     const ch = typeof sceneCanvasHeight === 'function' ? sceneCanvasHeight(SCENE) : H;
     if (canvas.width !== W || canvas.height !== ch) { canvas.width = W; canvas.height = ch; X = canvas.getContext('2d'); if (typeof _trackCtx === 'function') _trackCtx(X); }
     return sceneInfo();
@@ -126,7 +169,7 @@
     if (!res.ok) throw new Error('upload failed: HTTP ' + res.status);
   };
   window.setFx = setFx; window.loadAsset = loadAsset; window.requireScene = requireScene; window.requireComic = requireComic; window.loadAll = loadAll;
-  window.sceneInfo = () => ({ id: SCENE.id, title: SCENE.title, duration: SCENE.duration, fps: SCENE.fps, audio: SCENE.audio || null, synthesizedAudio: !!(SCENE.music || SCENE.dialogue?.length) });
+  window.sceneInfo = () => ({ id: SCENE.id, title: SCENE.title, duration: SCENE.duration, fps: SCENE.fps, audio: SCENE.audio || null, synthesizedAudio: !!(SCENE.music || SCENE.dialogue?.length || SCENE.introMusic) });
   window.renderAt = async (t, type = 'image/png', qual = .92) => { drawFrame(t); return canvas.toDataURL(type, qual); };
   window.probeVideoCodec = probeVideoCodec;
   window.exportVideoRange = exportVideoRange;
@@ -432,7 +475,7 @@
     if (mobileDocsBtn) mobileDocsBtn.hidden = mode === 'movie' || mode === 'doc';
     if (mode === 'doc') { showDoc(id, (PROJECT_DOCS.find(d => d[0] === id) || [])[1] || id, true); history.replaceState(null, '', `?doc=${id}`); return; }
     syncStageCanvas();
-    if (mode === 'scene') { useScene(id); scenePanel(SCENES[id]); }
+    if (mode === 'scene') { applyIntroOverride(SCENES[id]); useScene(id); scenePanel(SCENES[id]); }
     if (mode === 'comic') {
       const c = COMICS[id];
       ACTIVE_COMIC = c;
@@ -580,8 +623,14 @@
     else if (S.mode === 'movie') {
       const at = movieAt(S.t);
       if (at) {
-        if (S.movieActive !== at.index) { S.movieActive = at.index; setupAudio(SCENES[at.clip.id]); if (S.playing) startAudio(at.local); }
-        useScene(at.clip.id); drawFrame(at.local, SCENES[at.clip.id]);
+        const curSc = SCENES[at.clip.id], nextClip = movieClips[at.index + 1];
+        if (S.movieActive !== at.index) { S.movieActive = at.index; setupAudio(curSc); if (S.playing) startAudio(at.local); }
+        useScene(at.clip.id);
+        if (curSc.isIntroScene && nextClip && SCENES[nextClip.id] && typeof withIntroNextClip === 'function') {
+          withIntroNextClip(SCENES[nextClip.id], nextClip.start, () => drawFrame(at.local, curSc));
+        } else {
+          drawFrame(at.local, curSc);
+        }
       } else { X.fillStyle = '#100c12'; X.fillRect(0, 0, W, H); }
     }
     else if (S.mode === 'character') { const e = CHARACTERS[S.id]; paintFrame(S.t, t => S.char.view === 'sheet' ? drawModelSheet(e, t, { transparent: S.char.backdrop === 'transparent' }) : drawCharacterView(e, S.char.pose, t, { location: S.char.backdrop, zoom: S.char.zoom }), { transparent: S.char.backdrop === 'transparent' }); }
@@ -641,12 +690,14 @@
       audio.oncanplay = () => { if (audioOk) return; audioOk = true; if (tag) tag.textContent = label; if (S.playing) startAudio(S.mode === 'movie' ? movieAt(S.t)?.local ?? 0 : S.t); };
       audio.onerror = () => { audioOk = false; if (tag) tag.textContent = `Could not play ${label}`; };
     };
-    if (sc.music || sc.dialogue?.length) {
+    if (sc.music || sc.dialogue?.length || sc.introMusic) {
       if (tag) tag.textContent = 'synthesizing soundtrack…';
       synthesizeSceneAudio(sc).then(buffer => {
         if (generation !== audioGeneration) return;
         audioURL = URL.createObjectURL(sceneWavBlob(buffer));
-        attach(audioURL, sc.music && sc.dialogue?.length ? '♪ music + cartoon voices' : sc.dialogue?.length ? '♪ cartoon voices' : '♪ synthesized score');
+        const hasBodyMusic = Boolean(sc.music), hasVoice = Boolean(sc.dialogue?.length);
+        const lbl = hasBodyMusic && hasVoice ? '♪ music + cartoon voices' : hasVoice ? '♪ cartoon voices' : hasBodyMusic ? '♪ synthesized score' : '♪ studio fanfare';
+        attach(audioURL, sc.introMusic && (hasBodyMusic || hasVoice) ? `${lbl} + intro` : lbl);
       }).catch(e => { if (tag && generation === audioGeneration) tag.textContent = `soundtrack error: ${e.message}`; console.error(e); });
       return;
     }
@@ -704,6 +755,14 @@
 
   function scenePanel(sc) {
     const fps = sc.fps, N = Math.ceil(sc.duration * fps - 1e-6), inMovie = REGISTRY.movie.includes(sc.id);
+    const introVal = !sc.introConfig ? 'off'
+      : (sc.introConfig.style === 'storybook'
+        ? (sc.introConfig.showTitle ? 'storybook-title' : 'storybook')
+        : (sc.introConfig.showTitle ? 'title' : 'crest'));
+    const introToggleHtml = sc.isIntroScene
+      ? `<label class="ck" title="Optional episode title shown after 'proudly presents'">title <input type="text" id="bumper-title" placeholder="Optional title…" value="${esc(sc.introConfig?.title || '')}" style="width:165px"></label>` +
+        `<label class="ck" title="Optional eyebrow subtitle above the title">subtitle <input type="text" id="bumper-subtitle" placeholder="Optional subtitle…" value="${esc(sc.introConfig?.subtitle || '')}" style="width:140px"></label>`
+      : `<label class="ck" title="Prepend the Safadi Animation Studio intro to this scene">intro <select id="scene-intro"><option value="off"${introVal === 'off' ? ' selected' : ''}>Off</option><option value="crest"${introVal === 'crest' ? ' selected' : ''}>Classic crest</option><option value="title"${introVal === 'title' ? ' selected' : ''}>Classic + title</option><option value="storybook"${introVal === 'storybook' ? ' selected' : ''}>Storybook</option><option value="storybook-title"${introVal === 'storybook-title' ? ' selected' : ''}>Storybook + title</option></select></label>`;
     $('#panel').innerHTML = `
       <div class="head"><div class="txt"><h2>${esc(META('scene', sc.id).title)}</h2><div class="muted">${esc(META('scene', sc.id).logline || '')}</div>
         <div class="muted mono">${sc.dir || sc.id} · ${sc.duration} s · ${fps} fps · ${N} frames · ${sc.shots.length} shots · ${inMovie ? 'movie #' + (REGISTRY.movie.indexOf(sc.id) + 1) : 'not in movie'} · audio: <span id="aud">none</span></div>
@@ -716,6 +775,7 @@
         <button id="start" title="Home" aria-label="Jump to start"><span aria-hidden="true">⏮</span></button><button id="prev" title="←" aria-label="Previous frame"><span aria-hidden="true">◀︎</span></button><button id="play" class="primary">▶ Play</button><button id="audio-action" hidden>🔊 Enable sound</button><button id="next" title="→" aria-label="Next frame"><span aria-hidden="true">▶︎</span></button><button id="end" title="End" aria-label="Jump to end"><span aria-hidden="true">⏭</span></button>
         <select id="speed" title="playback speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
         <label class="ck"><input type="checkbox" id="loopck"> loop</label>
+        ${introToggleHtml}
         ${fxTogglesHtml()}
         <span class="spacer"></span><span id="tt" class="mono"></span>
       </div>
@@ -726,6 +786,31 @@
     $('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1); $('#play').onclick = toggle;
     $('#speed').value = S.speed; $('#speed').onchange = e => { S.speed = +e.target.value; syncAudio(); };
     $('#loopck').checked = S.loop; $('#loopck').onchange = e => { S.loop = e.target.checked; };
+    const introSel = $('#scene-intro');
+    if (introSel && typeof applySceneIntro === 'function') {
+      introSel.onchange = e => {
+        pause();
+        introQuery = undefined;
+        const v = e.target.value;
+        applySceneIntro(sc, v === 'off' ? false : v);
+        S.t = 0; S.dirty = true;
+        refreshSubs();
+        scenePanel(sc);
+      };
+    }
+    const bTitle = $('#bumper-title'), bSub = $('#bumper-subtitle');
+    if (bTitle && bSub && typeof configureStandaloneIntro === 'function') {
+      const updateBumper = () => {
+        pause();
+        introTitleQuery = undefined; introSubtitleQuery = undefined;
+        const title = bTitle.value.trim(), subtitle = bSub.value.trim();
+        configureStandaloneIntro(sc, { title, subtitle, showTitle: Boolean(title) });
+        S.dirty = true;
+        setupAudio(sc);
+      };
+      bTitle.onchange = updateBumper;
+      bSub.onchange = updateBumper;
+    }
     $('#exp-scene').onclick = () => runExport([sc.id], `${sc.id}.mp4`);
     $('#exp-js-silent').onclick = () => runJavaScriptExport(sc.id, false);
     $('#exp-js-sound').onclick = () => runJavaScriptExport(sc.id, true);
@@ -733,6 +818,14 @@
       const url = new URL(location.href), params = { scene: sc.id, play: 'true' };
       if (!FX.m2) params.m2 = '0';
       if (!FX.m3) params.m3 = '0';
+      if (sc.isIntroScene && sc.introConfig) {
+        if (sc.introConfig.title) params.title = sc.introConfig.title;
+        if (sc.introConfig.subtitle) params.subtitle = sc.introConfig.subtitle;
+      } else if (sc.introConfig) {
+        params.intro = sc.introConfig.style === 'storybook'
+          ? (sc.introConfig.showTitle ? 'storybook-title' : 'storybook')
+          : (sc.introConfig.showTitle ? 'title' : '1');
+      }
       url.search = new URLSearchParams(params).toString();
       try { await navigator.clipboard.writeText(url.href); status('Play link copied', 'ok'); }
       catch { const input = document.createElement('input'); input.value = url.href; document.body.appendChild(input); input.select(); document.execCommand('copy'); input.remove(); status('Play link copied', 'ok'); }

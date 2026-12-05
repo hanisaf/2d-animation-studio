@@ -3,8 +3,9 @@
 const SCENE_AUDIO_CACHE = new Map();
 
 function synthesizeSceneAudio(sc, sampleRate = 48000) {
-  if (!sc.music && !sc.dialogue?.length) return Promise.resolve(null);
-  const key = `${sc.id}:${sampleRate}`;
+  if (!sc.music && !sc.dialogue?.length && !sc.introMusic) return Promise.resolve(null);
+  const introKey = sc.introConfig ? `:intro=${sc.introConfig.style}:${sc.introConfig.dur}:${sc.introConfig.showTitle ? 't' : 'c'}` : '';
+  const key = `${sc.id}:${sampleRate}:${sc.duration}${introKey}`;
   if (!SCENE_AUDIO_CACHE.has(key)) SCENE_AUDIO_CACHE.set(key, buildSceneAudio(sc, sampleRate).catch(e => { SCENE_AUDIO_CACHE.delete(key); throw e; }));
   return SCENE_AUDIO_CACHE.get(key);
 }
@@ -12,6 +13,44 @@ function synthesizeSceneAudio(sc, sampleRate = 48000) {
 // Bound the active oscillator graph for long lessons. Overlap retains note releases
 // across joins; each section keeps the original music phase and dialogue seeds.
 async function buildSceneAudio(sc, sampleRate) {
+  if (sc.introOffset > 0) {
+    const totalLen = Math.ceil(sc.duration * sampleRate);
+    const introSamples = Math.min(totalLen, Math.round(sc.introOffset * sampleRate));
+    const output = new AudioBuffer({ numberOfChannels: 2, length: totalLen, sampleRate });
+    const hasBody = (sc.duration - sc.introOffset) > 0.01 && Boolean(sc.music || sc.dialogue?.length);
+    if (sc.introMusic && introSamples > 0) {
+      // Allow the final harp/chime shimmer to ring smoothly across the visual dissolve into the main scene.
+      const tailSec = hasBody ? Math.min(0.9, sc.duration - sc.introOffset) : 0;
+      const introBuf = await buildSceneAudioChunk({ id: `${sc.id}:intro`, duration: sc.introOffset + tailSec, music: sc.introMusic, dialogue: [] }, sampleRate, 0);
+      const copyLen = Math.min(totalLen, introBuf.length);
+      const fadeStart = Math.max(0, Math.round((sc.introOffset - (hasBody ? 0.45 : 0.35)) * sampleRate));
+      const fadeLen = Math.max(1, copyLen - fadeStart);
+      for (let channel = 0; channel < 2; channel++) {
+        const dst = output.getChannelData(channel), src = introBuf.getChannelData(channel);
+        dst.set(src.subarray(0, copyLen), 0);
+        for (let i = fadeStart; i < copyLen; i++) {
+          const u = (i - fadeStart) / fadeLen;
+          dst[i] *= 0.5 * (1 + Math.cos(Math.PI * u)); // equal-power smooth cosine fade-out
+        }
+      }
+    }
+    const bodyDur = sc.duration - sc.introOffset;
+    if (hasBody) {
+      const bodyBuf = await buildSceneAudio({ ...sc, duration: bodyDur, introOffset: 0, introMusic: null }, sampleRate);
+      const copyLen = Math.min(totalLen - introSamples, bodyBuf.length);
+      const easeInSamples = Math.min(copyLen, Math.round(0.22 * sampleRate));
+      if (copyLen > 0) {
+        for (let channel = 0; channel < 2; channel++) {
+          const dst = output.getChannelData(channel), src = bodyBuf.getChannelData(channel);
+          for (let i = 0; i < copyLen; i++) {
+            const gain = i < easeInSamples ? 0.5 * (1 - Math.cos(Math.PI * (i / easeInSamples))) : 1;
+            dst[introSamples + i] = Math.max(-1, Math.min(1, dst[introSamples + i] + src[i] * gain));
+          }
+        }
+      }
+    }
+    return output;
+  }
   if (sc.duration <= 16) return buildSceneAudioChunk(sc, sampleRate);
   const output = new AudioBuffer({ numberOfChannels: 2, length: Math.ceil(sc.duration * sampleRate), sampleRate });
   const overlap = Math.max(2, 60 / (sc.music?.bpm || 100) * 1.25);

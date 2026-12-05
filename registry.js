@@ -13,6 +13,8 @@ const REGISTRY = {
   characters: ['jester_fester', 'princess_pearl', 'safadi', 'alma', 'dragon', 'housam', 'danny', 'sami', 'jenna', 'robo_safadi', 'clawd', 'student', 'neptune', 'sarah', 'roudaynah', 'patrick', 'dr_g', 'palm_pals', 'arabic_palm_pals'],
   locations: ['throne_room', 'dces', 'lecture_hall', 'soccer_field', 'umn', 'house', 'science_room', 'school_library', 'safadi_study', 'sami_clinic', 'school_gym', 'alma_bedroom', 'roman_bath', 'ancient_athens', 'living_room', 'housam_bedroom', 'meadow-ridge-elementary-school', 'home_clinic', 'family_kitchen', 'umayyad_mosque', 'al_azm_palace', 'souq_al_hamidiyah', 'damascus_airport'],
   series: [
+    // Safadi Animation Studio bumpers
+    'studio_bumpers',
     // Professor Safadi Studio
     'early_episodes', 'soccer_showdown', 'halloween', 'book_fair', 'talent_show', 'lectures', 'python_lectures', 'cleaning_up', 'screen_time', 'the_trolls', 'pokemon',
     // Sami's studio

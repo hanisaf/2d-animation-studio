@@ -1180,6 +1180,7 @@
   }
 
   scene({
+    intro: { style: 'classic', showTitle: true, title: 'Palm Pals Adventures in Syria', subtitle: "Sami's Shorts", dur: 10 },
     duration: 214,
     fps: 24,
     bpm: 108,

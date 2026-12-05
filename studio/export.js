@@ -110,10 +110,13 @@ async function exportVideo({ scenes, fps, bitrate = 8e6, onProgress = () => {}, 
   let n = 0;
   try {
     for (let si = 0; si < list.length; si++) {
-      const { scene: sc, start } = list[si]; useScene(sc.id);
+      const { scene: sc, start } = list[si], nextClip = list[si + 1];
+      useScene(sc.id);
+      const dissolveNext = sc.isIntroScene && nextClip && typeof withIntroNextClip === 'function';
       for (let i = 0; i < counts[si]; i++, n++) {
         stop(); if (encErr) throw encErr;
-        drawFrame(start + i / fps, sc);
+        if (dissolveNext) withIntroNextClip(nextClip.scene, nextClip.start, () => drawFrame(start + i / fps, sc));
+        else drawFrame(start + i / fps, sc);
         const frame = new VideoFrame(canvas, { timestamp: Math.round(n * us), duration: Math.round(us) });
         venc.encode(frame, { keyFrame: n % (fps * 2) === 0 });
         frame.close();
@@ -154,7 +157,7 @@ async function exportVideo({ scenes, fps, bitrate = 8e6, onProgress = () => {}, 
 // One scene's sound as 48 kHz stereo, exactly `seconds` long (silence if it has none or it can't be loaded).
 async function sceneAudio(sc, seconds, SR, warnings, start = 0) {
   const len = Math.round(seconds * SR), silent = { L: new Float32Array(len), R: new Float32Array(len), real: false };
-  if (sc.music || sc.dialogue?.length) {
+  if (sc.music || sc.dialogue?.length || sc.introMusic) {
     const buffer = await synthesizeSceneAudio(sc, SR), offset = Math.round(start * SR);
     silent.L.set(buffer.getChannelData(0).subarray(offset, offset + len));
     silent.R.set(buffer.getChannelData(1).subarray(offset, offset + len));

@@ -168,7 +168,10 @@ let SCENE = null;
 function scene(def) {
   const a = CURRENT_ASSET?.kind === 'scene' ? CURRENT_ASSET : null;
   def.id ??= a?.id; def.title ??= a?.title; def.audio ??= a?.audio; def.music ??= a?.music; def.dialogue ??= a?.dialogue; def.tts ??= a?.tts; def.dir ??= a?.dir;
-  def.shots.sort((x, y) => x[0] - y[0]); def.fps ??= 24; SCENES[def.id] = def; return def;
+  def.intro ??= a?.intro;
+  def.shots.sort((x, y) => x[0] - y[0]); def.fps ??= 24;
+  if (def.intro && typeof applySceneIntro === 'function') applySceneIntro(def, def.intro);
+  SCENES[def.id] = def; return def;
 }
 function comic(def) {
   const a = CURRENT_ASSET?.kind === 'comic' ? CURRENT_ASSET : null;
