@@ -167,6 +167,7 @@ async function openPage(sceneId, tag = '') {
   const fxQ = [
     (args['no-m2'] || args.m2 === '0' || args.m2 === 'false') ? '&m2=0' : '',
     (args['no-m3'] || args.m3 === '0' || args.m3 === 'false') ? '&m3=0' : '',
+    (args['no-clay'] || args.clay === '0' || args.clay === 'false') ? '&clay=0' : (args.clay ? '&clay=1' : ''),
     introVal ? `&intro=${encodeURIComponent(introVal)}` : '',
     args['intro-title'] ? `&title=${encodeURIComponent(String(args['intro-title']))}` : '',
     args['intro-subtitle'] ? `&subtitle=${encodeURIComponent(String(args['intro-subtitle']))}` : '',
@@ -457,7 +458,13 @@ try {
       if (!REGISTRY.characters.includes(who)) { console.error(`unknown character "${who}". Registered: ${REGISTRY.characters.join(', ')}`); process.exitCode = 1; }
       else {
         const { page } = await openPage(REGISTRY.movie[0]); mkdirSync(dirname(out), { recursive: true });
-        await page.evaluate(who => loadAsset('character', who), who);
+        await page.evaluate(async who => {
+          for (const ref of ASSETS.character[who]?.uses || []) {
+            const i = ref.indexOf(':');
+            await loadAsset(i >= 0 ? ref.slice(0, i) : 'character', i >= 0 ? ref.slice(i + 1) : ref);
+          }
+          await loadAsset('character', who);
+        }, who);
         const url = await page.evaluate((who, t) => { paintFrame(t, t => drawModelSheet(CHARACTERS[who], t)); return X.canvas.toDataURL('image/png'); }, who, +(args.t || 1.1));
         writeFileSync(out, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
         console.log(out);

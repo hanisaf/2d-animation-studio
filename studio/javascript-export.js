@@ -31,8 +31,21 @@ async function exportSceneJavaScript({ id, sound = false, signal, onProgress = (
   for (let i = 0; i < assets.length; i++) {
     const a = assets[i], meta = { ...a, refs: [], docs: null, audio: null };
     if (!sound) delete meta.music; // dialogue text is also used by speech bubbles
+    if (a.art && typeof a.art === 'object') {
+      meta.artData = {};
+      for (const [ak, rel] of Object.entries(a.art)) {
+        const imgRes = await fetch(/^(https?:|data:|\/)/.test(rel) ? rel : `${a.dir}/${rel}`, { signal });
+        if (!imgRes.ok) throw new Error(`Could not embed art "${rel}" (HTTP ${imgRes.status})`);
+        meta.artData[ak] = await dataURL(await imgRes.blob());
+      }
+    }
     code.push('CURRENT_ASSET = ' + JSON.stringify({ kind: a.kind, id: a.id, dir: a.dir }) + ';\nasset(' + JSON.stringify(meta) + ');');
-    code.push(...await Promise.all(a.files.map(f => read(a.dir + '/' + f))));
+    const fileTexts = await Promise.all(a.files.map(async f => {
+      const txt = await read(a.dir + '/' + f);
+      // Standalone bundles play the pre-rendered soundtrack (config.audio); keep dur/env lip-sync metadata in voice.js without duplicating raw MP3 base64 clips.
+      return /(?:^|\/)voice\.js$/.test(f) ? txt.replace(/"src"\s*:\s*"data:audio\/[^"]*"/g, '"src":""') : txt;
+    }));
+    code.push(...fileTexts);
     onProgress(.1 + .5 * (i + 1) / assets.length, 'Bundling ' + a.title + '…');
   }
   code.push('CURRENT_ASSET = null;');
@@ -70,12 +83,14 @@ async function exportSceneJavaScript({ id, sound = false, signal, onProgress = (
   }
   if (!fonts.length) throw new Error('Scene fonts were not found; reload the studio before exporting');
   stop(); onProgress(1, 'JavaScript ready');
-  const config = { id, sound: sound && !!audio, audio, fonts, fx: { m2: FX.m2, m3: FX.m3 }, intro: sc.introConfig || false, transition: sc.transitionConfig || false };
+  const clayOn = typeof fxEnabled === 'function' ? fxEnabled('clay', sc) : !!FX.clay;
+  const hasEmbeddedArt = !!ASSETS.scene[id]?.art;
+  const config = { id, sound: sound && !!audio, audio, fonts, hasEmbeddedArt, fx: { m2: FX.m2, m3: FX.m3, clay: clayOn }, intro: sc.introConfig || false, transition: sc.transitionConfig || false };
   const source = '// Safadi Animation Studio — ' + id + (sound ? ' (with sound)' : ' (without sound)') + '\n' +
     '// Embed: <script src="' + id + (sound ? '.with-sound.js' : '.silent.js') + '" data-mount="#animation" data-loop="true"></script>\n' +
     '(function () {\n"use strict";\nconst config = ' + JSON.stringify(config) + ';\n' +
     'let fontReady;\nasync function createPlayer(target, options = {}) {\n' + code.join('\n;\n') + '\n' +
-    sceneJavaScriptPlayer.toString() + '\nreturn await sceneJavaScriptPlayer(config, target, options, () => fontReady ||= Promise.all(config.fonts.map(async f => { const cache = (window.SafadiScenes._fonts ||= Object.create(null)); const k = f.family + "|" + f.descriptors.weight + "|" + f.descriptors.style + "|" + f.descriptors.unicodeRange; return cache[k] ||= (async () => { const face = new FontFace(f.family, "url(" + f.src + ")", f.descriptors); await face.load(); document.fonts.add(face); })(); })));\n}\n' +
+    sceneJavaScriptPlayer.toString() + '\nreturn await sceneJavaScriptPlayer(config, target, options, async () => { fontReady ||= Promise.all((config.fonts || []).map(async f => { const cache = (window.SafadiScenes._fonts ||= Object.create(null)); const k = f.family + "|" + f.descriptors.weight + "|" + f.descriptors.style + "|" + f.descriptors.unicodeRange; return cache[k] ||= (async () => { const face = new FontFace(f.family, "url(" + f.src + ")", f.descriptors); await face.load(); document.fonts.add(face); })(); })); await fontReady; config.fonts = []; });\n}\n' +
     'window.SafadiScenes ||= Object.create(null);\nwindow.SafadiScenes[config.id] = Object.freeze({ id: config.id, mount: createPlayer, sound: config.sound });\n' +
     'window.MyScene = window.SafadiScenes[config.id];\n' +
     sceneJavaScriptAutoMount.toString() + '\nsceneJavaScriptAutoMount(document.currentScript, window.MyScene);\n})();\n';
@@ -118,8 +133,15 @@ async function sceneJavaScriptPlayer(config, target, options, loadFonts) {
   root.innerHTML = '<style>:host{display:block}canvas{display:block;width:100%;height:auto;aspect-ratio:16/9}.controls{display:flex;align-items:center;gap:5px;padding:5px 0;font:12px system-ui}.controls[hidden]{display:none}button,select{box-sizing:border-box;font:inherit;min-height:28px;padding:3px 7px;cursor:pointer;border:1px solid #c9cdd3;border-radius:5px;background:#fff;color:#263442}button:disabled{cursor:default;opacity:.55}.seek{flex:1;min-width:40px;margin:0;accent-color:#247b69}.time{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:11px}.status{display:block;font:12px system-ui}.status:empty{display:none}</style><canvas></canvas><div class="controls"><button class="play" type="button" aria-label="Play">Play</button><input class="seek" type="range" min="0" step="0.01" value="0" aria-label="Seek playback"><span class="time"></span><button class="mute" type="button" aria-label="Unmute" aria-pressed="true">Unmute</button><select class="speed" aria-label="Playback speed"><option value="0.5">0.5x</option><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></div><span class="status" role="status"></span>';
   const canvas = root.querySelector('canvas'), button = root.querySelector('.play'), status = root.querySelector('.status');
   const slider = root.querySelector('.seek'), muteButton = root.querySelector('.mute'), speed = root.querySelector('.speed'), time = root.querySelector('.time');
-  canvas.width = W; canvas.height = H; canvas.setAttribute('aria-label', SCENES[config.id].title || config.id);
-  if (typeof setFx === 'function') setFx({ m2: options.m2 ?? config.fx?.m2 ?? true, m3: options.m3 ?? config.fx?.m3 ?? true });
+  const ch = typeof sceneCanvasHeight === 'function' ? sceneCanvasHeight(SCENES[config.id]) : H;
+  canvas.width = W; canvas.height = ch; canvas.setAttribute('aria-label', SCENES[config.id].title || config.id);
+  if (ch !== H) canvas.style.aspectRatio = `${W}/${ch}`;
+  if (typeof setFx === 'function') setFx({ m2: options.m2 ?? config.fx?.m2 ?? true, m3: options.m3 ?? config.fx?.m3 ?? true, clay: options.clay ?? config.fx?.clay ?? false });
+  if (SCENES[config.id] && (options.clay !== undefined || config.fx?.clay !== undefined)) {
+    const wantClay = options.clay ?? config.fx?.clay;
+    const defClay = !!(SCENES[config.id].clay || SCENES[config.id].fx?.clay);
+    if (wantClay !== defClay) SCENES[config.id]._clayOverride = !!wantClay;
+  }
   X = canvas.getContext('2d');
   if (config.intro && SCENES[config.id]) {
     if (SCENES[config.id].isIntroScene && typeof configureStandaloneIntro === 'function') {
@@ -133,6 +155,7 @@ async function sceneJavaScriptPlayer(config, target, options, loadFonts) {
   }
   useScene(config.id);
   const sc = SCENE, fps = sc.fps || 24;
+  if (sc?.ready && config.hasEmbeddedArt) await Promise.resolve(sc.ready).catch(() => {});
   let t = 0, playing = false, destroyed = false, raf = 0, origin = 0, generation = 0, lastFrame = -1;
   let muted = options.muted !== false, playbackRate = 1;
   let audio = config.sound ? new Audio() : null, audioBlobUrl = null, soundActive = false, soundGeneration = 0;
@@ -305,9 +328,19 @@ async function sceneJavaScriptPlayer(config, target, options, loadFonts) {
     if (audio) { audio.removeAttribute('src'); audio.load(); }
     if (typeof disposeCalloutCache === 'function') disposeCalloutCache();
     if (typeof clearStaticLayers === 'function') clearStaticLayers();
+    if (typeof disposeTransitionBuffers === 'function') disposeTransitionBuffers();
     if (typeof _layers !== 'undefined') {
       for (let i = 0; i < _layers.length; i++) if (_layers[i]) { _layers[i].width = 0; _layers[i].height = 0; }
       _layers.length = 0;
+    }
+    if (typeof _CLAY_BUFS !== 'undefined') {
+      for (let i = 0; i < _CLAY_BUFS.length; i++) if (_CLAY_BUFS[i]) { _CLAY_BUFS[i].width = 0; _CLAY_BUFS[i].height = 0; }
+      _CLAY_BUFS.length = 0;
+    }
+    if (typeof _CLAY_TILE !== 'undefined' && _CLAY_TILE) { _CLAY_TILE.width = 0; _CLAY_TILE.height = 0; _CLAY_TILE = null; }
+    if (typeof _GRAIN_TILES !== 'undefined' && _GRAIN_TILES) {
+      for (const cv of _GRAIN_TILES) if (cv) { cv.width = 0; cv.height = 0; }
+      _GRAIN_TILES = null;
     }
     canvas.width = 0; canvas.height = 0;
     box.remove();
@@ -333,7 +366,8 @@ function sceneJavaScriptAutoMount(script, entry) {
       muted: script.dataset.muted !== 'false',
       playbackRate: script.dataset.speed === undefined ? 1 : Number(script.dataset.speed),
       m2: script.dataset.m2 === undefined ? undefined : script.dataset.m2 !== 'false',
-      m3: script.dataset.m3 === undefined ? undefined : script.dataset.m3 !== 'false'
+      m3: script.dataset.m3 === undefined ? undefined : script.dataset.m3 !== 'false',
+      clay: script.dataset.clay === undefined ? undefined : script.dataset.clay !== 'false'
     });
     script.scenePlayer.catch(error => console.error('Could not embed scene ' + entry.id + ':', error));
   };

@@ -213,10 +213,17 @@ try {
   const ids = await studio.evaluate(() => REGISTRY.scenes);
   for (const id of ids.filter(id => id !== 'scene01_juggling')) {
     const source = await studio.evaluate(async id => (await exportSceneJavaScript({ id })).text(), id);
-    await page.addScriptTag({ content: source });
+    const tag = await page.addScriptTag({ content: source });
     assert.equal(await page.evaluate(() => MyScene.id), id);
     const times = await studio.evaluate(id => { const sc = SCENES[id]; return sc.shots.flatMap(([start], i) => { const end = sc.shots[i + 1]?.[0] ?? sc.duration; return [start, (start + end) / 2]; }).concat(sc.duration); }, id);
-    await page.evaluate(async (id, times) => { const p = await MyScene.mount('#first', { autoplay: false }); for (const time of times) p.seek(time); p.destroy(); }, id, times);
+    await page.evaluate(async (id, times) => {
+      const p = await MyScene.mount('#first', { autoplay: false });
+      for (const time of times) p.seek(time);
+      p.destroy();
+      delete window.SafadiScenes[id];
+    }, id, times);
+    await tag.evaluate(el => { el.textContent = ''; el.remove(); });
+    await tag.dispose();
   }
   const cancelled = await studio.evaluate(async () => { const c = new AbortController(); c.abort(); try { await exportSceneJavaScript({ id: 'scene01_juggling', signal: c.signal }); return false; } catch (e) { return e.name === 'AbortError'; } });
   assert.equal(cancelled, true);

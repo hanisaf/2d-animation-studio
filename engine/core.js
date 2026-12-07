@@ -14,13 +14,27 @@ const PAL = {
   blue: '#4166B8', green: '#4DA650', orange: '#EE8A2C', sky: '#A9D8E8', rose: '#E27A92', pink: '#F2B8C6',
 };
 
-// Feature toggles (default on). Overridable via setFx(), SCENE.fx, Studio UI, URL (?m2=0&m3=0), or render.mjs (--no-m2 / --no-m3).
-//   m2: tapered brush strokes, motion trails, smears and spring overshoot
-//   m3: unified directional lighting, cel-shading, cast floor shadows and reflections
-const FX = { m2: true, m3: true };
-function setFx(o = {}) { if (o.m2 != null) FX.m2 = !!o.m2; if (o.m3 != null) FX.m3 = !!o.m3; return { ...FX }; }
-function fxEnabled(key) {
-  if (typeof SCENE !== 'undefined' && SCENE?.fx && SCENE.fx[key] != null) return !!SCENE.fx[key];
+// Feature toggles (m2/m3 default on; clay defaults off unless enabled by a clay scene, Studio UI, URL ?clay=1, or render.mjs --clay).
+//   m2:   tapered brush strokes, motion trails, smears and spring overshoot
+//   m3:   unified directional lighting, cel-shading, cast floor shadows and reflections
+//   clay: 2.5D plasticine clay material (per-part clay bevels, sculpted seams, body-locked thumbprints & softbox shadows)
+const FX = { m2: true, m3: true, clay: false };
+let _ACTIVE_SCENE = undefined; // bound by paintFrame() so Character/Location views don't inherit a previous scene's flags
+function setFx(o = {}) {
+  if (o.m2 != null) FX.m2 = !!o.m2;
+  if (o.m3 != null) FX.m3 = !!o.m3;
+  if (o.clay != null) FX.clay = !!o.clay;
+  return { ...FX };
+}
+function fxEnabled(key, sc) {
+  const s = sc !== undefined ? sc : (_ACTIVE_SCENE !== undefined ? _ACTIVE_SCENE : (typeof SCENE !== 'undefined' ? SCENE : null));
+  if (key === 'clay') {
+    if (s && s._clayOverride != null) return !!s._clayOverride;
+    if (s?.fx && s.fx.clay != null) return !!s.fx.clay;
+    if (s?.clay != null) return !!s.clay;
+    return !!FX.clay;
+  }
+  if (s?.fx && s.fx[key] != null) return !!s.fx[key];
   return FX[key] !== false;
 }
 
@@ -96,10 +110,11 @@ function _seedHash(s) {
 function boilSeed(t) { _rnd = mulberry(1000 + Math.floor(t * BOIL + 1e-6)); }
 const jit = a => (_rnd() * 2 - 1) * a;
 let JIT = 0;                                                      // current boil amplitude in SCREEN px (0 = rock steady)
+let CLAY_STYLE = null;                                            // active per-part clay shader config (set by withClayStyle)
 // Optional `seed` isolates this block's boil stream so objects appearing earlier cannot shift its jitter.
 function withBoil(px, fn, seed) {
   const o = JIT, scoped = seed != null, r = scoped ? _rnd : null;
-  JIT = px;
+  JIT = CLAY_STYLE ? px * (CLAY_STYLE.boilScale ?? .14) : px;
   if (scoped) _rnd = mulberry((1000 + Math.floor(T * BOIL + 1e-6)) ^ _seedHash(seed));
   try { return fn(); } finally { JIT = o; if (scoped) _rnd = r; }
 }
@@ -206,10 +221,60 @@ function pxScale() {
 }
 
 // ---------- paths ----------
+let _bbX0 = 0, _bbY0 = 0, _bbX1 = 0, _bbY1 = 0;
+const _CLAY_COL_META = new Map();
+function _clayColInfo(c) {
+  if (typeof c !== 'string' || c.charCodeAt(0) !== 35) return null;
+  let info = _CLAY_COL_META.get(c);
+  if (info !== undefined) return info;
+  const len = c.length;
+  if (len !== 4 && len !== 7) { _CLAY_COL_META.set(c, null); return null; }
+  for (let i = 1; i < len; i++) {
+    const ch = c.charCodeAt(i);
+    if (!((ch >= 48 && ch <= 57) || (ch >= 65 && ch <= 70) || (ch >= 97 && ch <= 102))) {
+      _CLAY_COL_META.set(c, null); return null;
+    }
+  }
+  const p = _parseHex(c), r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+  const lum = r * .299 + g * .587 + b * .114;
+  const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+  info = { hex: c, lum, darkInk: lum < 66 && chroma < 42 };
+  _CLAY_COL_META.set(c, info);
+  return info;
+}
+function withClayStyle(cfg, fn) {
+  if (typeof cfg === 'function') { fn = cfg; cfg = null; }
+  if (cfg === false || _isVectorCtx()) {
+    const prev = CLAY_STYLE; CLAY_STYLE = null;
+    try { return fn(); } finally { CLAY_STYLE = prev; }
+  }
+  const src = cfg || LIGHT || {};
+  const dir = src.dir || [-.65, -.76], dl = Math.hypot(dir[0], dir[1]) || 1;
+  const prev = CLAY_STYLE;
+  CLAY_STYLE = {
+    lx: dir[0] / dl,
+    ly: dir[1] / dl,
+    hiCol: src.hiCol || '#FFF8EE',
+    hiAmt: src.hiAmt ?? .24,
+    shCol: src.shCol || '#25121F',
+    shAmt: src.shAmt ?? .27,
+    seamAmt: src.seamAmt ?? .48,
+    partShadow: src.partShadow !== false,
+    boilScale: src.boilScale ?? .14,
+  };
+  try { return fn(); } finally { CLAY_STYLE = prev; }
+}
 // smooth: false = straight segments, true (or 0..1 tension) = Catmull-Rom curve through the points.
 function tracePath(pts, closed = true, smooth = false) {
   const n = pts.length; if (!n) return;
   if (JIT) { const a = JIT / pxScale(); pts = pts.map(p => [p[0] + jit(a), p[1] + jit(a)]); }
+  let x0 = pts[0][0], y0 = pts[0][1], x1 = x0, y1 = y0;
+  for (let i = 1; i < n; i++) {
+    const px = pts[i][0], py = pts[i][1];
+    if (px < x0) x0 = px; else if (px > x1) x1 = px;
+    if (py < y0) y0 = py; else if (py > y1) y1 = py;
+  }
+  _bbX0 = x0; _bbY0 = y0; _bbX1 = x1; _bbY1 = y1;
   X.beginPath();
   if (!smooth || n < 3) {
     X.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < n; i++) X.lineTo(pts[i][0], pts[i][1]);
@@ -224,8 +289,98 @@ function tracePath(pts, closed = true, smooth = false) {
   }
   if (closed) X.closePath();
 }
+function _paintClayPath(o, cs) {
+  X.save();
+  if (o.alpha != null) X.globalAlpha *= o.alpha;
+  const sc = pxScale(), bw = _bbX1 - _bbX0, bh = _bbY1 - _bbY0, spanPx = Math.max(bw, bh) * sc;
+  let nlx = cs.lx, nly = cs.ly;
+  const st = X[_MTRACK];
+  if (st) {
+    const det = st.a * st.d - st.b * st.c;
+    if (Math.abs(det) > 1e-8) {
+      const ux = (st.d * cs.lx - st.c * cs.ly) / det, uy = (-st.b * cs.lx + st.a * cs.ly) / det;
+      const ul = Math.hypot(ux, uy) || 1;
+      nlx = ux / ul; nly = uy / ul;
+    }
+  }
+  const cx = (_bbX0 + _bbX1) * .5, cy = (_bbY0 + _bbY1) * .5;
+  const rx = Math.max(bw, bh * .38, .02) * .56, ry = Math.max(bh, bw * .38, .02) * .56;
+  const fillInfo = o.fill ? _clayColInfo(o.fill) : null;
+  if (o.fill) {
+    if (fillInfo && spanPx >= 5) {
+      const g = X.createLinearGradient(cx + nlx * rx, cy + nly * ry, cx - nlx * rx, cy - nly * ry);
+      g.addColorStop(0, mixCol(o.fill, cs.hiCol, fillInfo.lum < 35 ? .16 : cs.hiAmt));
+      g.addColorStop(.48, o.fill);
+      g.addColorStop(1, mixCol(o.fill, cs.shCol, cs.shAmt));
+      X.fillStyle = g;
+    } else {
+      X.fillStyle = o.fill;
+    }
+    if (cs.partShadow && o.stroke !== null && spanPx >= 7) {
+      X.shadowColor = 'rgba(32,16,26,0.24)';
+      X.shadowBlur = clamp(spanPx * .065, 2, 5.5);
+      X.shadowOffsetX = -cs.lx * 1.6;
+      X.shadowOffsetY = -cs.ly * 2.1;
+    }
+    X.fill(o.rule || 'nonzero');
+    if (X.shadowBlur > 0) {
+      X.shadowColor = 'rgba(0,0,0,0)'; X.shadowBlur = 0; X.shadowOffsetX = 0; X.shadowOffsetY = 0;
+    }
+  }
+  if (o.stroke !== null) {
+    const rawS = o.stroke || PAL.ink, sInfo = _clayColInfo(rawS);
+    const baseLw = o.lwPx != null ? o.lwPx / sc : (o.lw ?? 2.2 / sc);
+    const lwScreen = baseLw * sc;
+    X.lineJoin = 'round'; X.lineCap = o.cap || 'round';
+    if (o.dash) X.setLineDash(o.lwPx != null ? o.dash.map(d => d / sc) : o.dash);
+    if (o.fill) {
+      // Sculpted clay crevice seam on dark-ink borders; preserve explicit colored borders (e.g. gold/cream trim).
+      if (!o.stroke || sInfo?.darkInk) {
+        X.strokeStyle = fillInfo ? rgba(mixCol(o.fill, '#22101C', cs.seamAmt), .54) : 'rgba(42,22,32,0.36)';
+        X.lineWidth = baseLw * .62;
+      } else {
+        X.strokeStyle = rawS;
+        X.lineWidth = baseLw;
+      }
+      X.stroke();
+    } else if (sInfo?.darkInk && lwScreen >= 6.5) {
+      // Thick dark ink underlay of a two-pass IK limb/tube -> soft recessed clay separation shadow.
+      X.strokeStyle = 'rgba(42,22,32,0.34)';
+      X.lineWidth = baseLw * .9;
+      if (cs.partShadow) {
+        X.shadowColor = 'rgba(28,14,22,0.22)';
+        X.shadowBlur = 3.5;
+        X.shadowOffsetX = -cs.lx * 1.5;
+        X.shadowOffsetY = -cs.ly * 2.0;
+      }
+      X.stroke();
+    } else if (sInfo && !sInfo.darkInk && lwScreen >= 4.2) {
+      // Colored cylinder limb/post -> 3D clay cylinder shading across the stroke span.
+      const nr = Math.max(rx, baseLw * .65), nry = Math.max(ry, baseLw * .65);
+      const g = X.createLinearGradient(cx + nlx * nr, cy + nly * nry, cx - nlx * nr, cy - nly * nry);
+      g.addColorStop(0, mixCol(rawS, cs.hiCol, .24));
+      g.addColorStop(.5, rawS);
+      g.addColorStop(1, mixCol(rawS, cs.shCol, .25));
+      X.strokeStyle = g;
+      X.lineWidth = baseLw;
+      X.stroke();
+    } else {
+      // Thin facial/detail stroke (brows, happy eyes, mouths, seams) -> sculpted tool groove with subtle bevel catch.
+      X.strokeStyle = sInfo?.darkInk ? 'rgba(54,28,38,0.88)' : rawS;
+      X.lineWidth = baseLw;
+      X.shadowColor = 'rgba(255,248,236,0.30)';
+      X.shadowBlur = 1;
+      X.shadowOffsetX = -cs.lx * .85;
+      X.shadowOffsetY = -cs.ly * .85;
+      X.stroke();
+    }
+    if (o.dash) X.setLineDash([]);
+  }
+  X.restore();
+}
 // Fill and/or stroke the current path. o: fill, stroke (default ink; null = none), lw (local units) or lwPx (screen px), alpha, dash.
 function paintPath(o) {
+  if (CLAY_STYLE && !_isVectorCtx()) return _paintClayPath(o, CLAY_STYLE);
   const a = o.alpha;
   if (a != null) { X.save(); X.globalAlpha *= a; }
   if (o.fill) { X.fillStyle = o.fill; X.fill(o.rule || 'nonzero'); }
@@ -329,6 +484,7 @@ function smear(ptsNow, ptsPrev, o = {}) {
 function ellipse(cx, cy, rx, ry, o = {}) {
   if (rx <= 0 || ry <= 0) return;
   const j = JIT ? JIT / pxScale() : 0;
+  _bbX0 = cx - rx; _bbY0 = cy - ry; _bbX1 = cx + rx; _bbY1 = cy + ry;
   X.beginPath(); X.ellipse(cx + jit(j * .5), cy + jit(j * .5), Math.max(.01, rx + jit(j * .5)), Math.max(.01, ry + jit(j * .5)), o.rot || 0, 0, TAU);
   paintPath(o);
 }
@@ -386,7 +542,10 @@ const shakeXY = (t, amt) => { const f = Math.floor(t * 24); return [(hash(f * 1.
 
 // ---------- overlays: text and bubbles are queued and painted last, in screen space, above everything ----------
 let OVERLAYS = [];
-const overlay = fn => OVERLAYS.push(fn);
+function overlay(fn) {
+  const cs = CLAY_STYLE;
+  OVERLAYS.push(cs ? () => { const prev = CLAY_STYLE; CLAY_STYLE = cs; try { fn(); } finally { CLAY_STYLE = prev; } } : fn);
+}
 function flushOverlays() { const q = OVERLAYS; OVERLAYS = []; X.save(); X.setTransform(1, 0, 0, 1, 0, 0); q.forEach(fn => fn()); X.restore(); }
 
 const FONT_SFX = '"Luckiest Guy", "Chalkboard SE", "Marker Felt", cursive';
@@ -473,7 +632,7 @@ function staticLayer(key, fn, o = {}) {
   const f = [blur > .05 ? `blur(${(blur * scale).toFixed(2)}px)` : '', o.filter || ''].join(' ').trim();
   const sid = typeof SCENE !== 'undefined' && SCENE ? SCENE.id : '';
   const matrix = X[_MTRACK] || X.getTransform();
-  const k = JSON.stringify([sid, fxEnabled('m2'), fxEnabled('m3'), scale, f,
+  const k = JSON.stringify([sid, fxEnabled('m2'), fxEnabled('m3'), fxEnabled('clay'), scale, f,
     matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f, key]);
   let entry = _STATIC_LAYERS.get(k);
   if (entry) {
@@ -564,28 +723,33 @@ function _applyLight(cvA, cA, d0, cfg) {
 // Paint fn() with directional rim highlight, cel shadow, and environmental tint; returns fn()'s anchors unchanged.
 function lit(fn, o) {
   const cfg = o ? (LIGHT ? { ...LIGHT, ...o } : o) : LIGHT;
-  if (!cfg || !fxEnabled('m3') || _isVectorCtx()) return fn();
+  const useClay = fxEnabled('clay');
+  if ((!cfg && !useClay) || (!fxEnabled('m3') && !useClay) || _isVectorCtx()) return fn();
+  const effCfg = cfg || { dir: [-.65, -.76], rim: 'rgba(255,248,232,.30)', shade: 'rgba(38,20,32,.24)' };
   const d0 = _layerDepth, cvA = _getLayer(d0, W, H), cA = cvA._ctx, outer = X;
   const m = outer[_MTRACK] || outer.getTransform();
   cA.setTransform(1, 0, 0, 1, 0, 0); cA.clearRect(0, 0, W, H); cA.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
   X = cA; _layerDepth = d0 + 1;
   let res;
-  try { res = fn(); } finally { _layerDepth = d0; X = outer; }
-  _applyLight(cvA, cA, d0, cfg);
+  try { res = useClay && !CLAY_STYLE ? withClayStyle(effCfg, fn) : fn(); } finally { _layerDepth = d0; X = outer; }
+  if (useClay) _applyClaySurface(cvA, cA, W, H, effCfg, null);
+  else _applyLight(cvA, cA, d0, effCfg);
   X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.drawImage(cvA, 0, 0); X.restore();
   return res;
 }
 // Paint a projected ground shadow (and optional glossy floor/ice reflection) anchored at (footX, footY),
 // then draw the subject (optionally lit by the active LIGHT) on top. Runs fn() only once and returns its anchors.
 function castShadow(fn, footX, footY, o = {}) {
-  if (!fxEnabled('m3') || _isVectorCtx()) return o.drawSubject === false ? undefined : fn();
+  const useClay = fxEnabled('clay');
+  if ((!fxEnabled('m3') && !useClay) || _isVectorCtx()) return o.drawSubject === false ? undefined : fn();
   const cfg = o.light === false ? null : (o.light ? (LIGHT ? { ...LIGHT, ...o.light } : o.light) : LIGHT);
+  const effCfg = cfg || (useClay ? { dir: [-.65, -.76], rim: 'rgba(255,248,232,.30)', shade: 'rgba(38,20,32,.24)' } : null);
   const d0 = _layerDepth, cvA = _getLayer(d0, W, H), cA = cvA._ctx, outer = X;
   const m = outer[_MTRACK] || outer.getTransform();
   cA.setTransform(1, 0, 0, 1, 0, 0); cA.clearRect(0, 0, W, H); cA.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
   X = cA; _layerDepth = d0 + 1;
   let res;
-  try { res = fn(); } finally { _layerDepth = d0; X = outer; }
+  try { res = useClay && !CLAY_STYLE ? withClayStyle(effCfg, fn) : fn(); } finally { _layerDepth = d0; X = outer; }
   const sx = m.a * footX + m.c * footY + m.e, sy = m.b * footX + m.d * footY + m.f;
   if (o.reflect > .01) {
     X.save(); X.setTransform(1, 0, 0, 1, 0, 0);
@@ -595,13 +759,13 @@ function castShadow(fn, footX, footY, o = {}) {
     X.drawImage(cvA, 0, 0);
     X.restore();
   }
-  const blurPx = o.blur ?? 2, shScale = blurPx > .05 ? .5 : 1;
+  const blurPx = o.blur ?? (useClay ? 5.5 : 2), shScale = blurPx > .05 ? .5 : 1;
   const sw = Math.max(1, Math.round(W * shScale)), sh = Math.max(1, Math.round(H * shScale));
   const cvB = _getLayer(d0 + 1, sw, sh), cB = cvB._ctx;
   cB.save(); cB.setTransform(1, 0, 0, 1, 0, 0); cB.clearRect(0, 0, sw, sh);
   cB.drawImage(cvA, 0, 0, W, H, 0, 0, sw, sh);
   cB.globalCompositeOperation = 'source-in';
-  cB.fillStyle = o.color ?? cfg?.shadowColor ?? 'rgba(38,20,34,.22)';
+  cB.fillStyle = o.color ?? effCfg?.shadowColor ?? (useClay ? 'rgba(32,16,26,.26)' : 'rgba(38,20,34,.22)');
   cB.fillRect(0, 0, sw, sh);
   cB.restore();
   // Bake the blur at silhouette resolution before projecting/upscaling it. A filter on X
@@ -613,9 +777,9 @@ function castShadow(fn, footX, footY, o = {}) {
     cC.filter = `blur(${(blurPx * shScale).toFixed(2)}px)`; cC.drawImage(cvB, 0, 0); cC.restore();
     shadow = cvC;
   }
-  const dir = cfg?.dir || [-.7, -.7];
-  const skew = o.skew ?? cfg?.shadowSkew ?? clamp(dir[0] * .65, -1.2, 1.2);
-  const scaleY = o.scaleY ?? cfg?.shadowScaleY ?? .26;
+  const dir = effCfg?.dir || [-.7, -.7];
+  const skew = o.skew ?? effCfg?.shadowSkew ?? clamp(dir[0] * .65, -1.2, 1.2);
+  const scaleY = o.scaleY ?? effCfg?.shadowScaleY ?? .26;
   X.save(); X.setTransform(1, 0, 0, 1, 0, 0);
   X.translate(sx, sy + (o.dy ?? 2));
   X.transform(1, 0, skew, scaleY, 0, 0);
@@ -623,10 +787,328 @@ function castShadow(fn, footX, footY, o = {}) {
   X.drawImage(shadow, 0, 0, sw, sh, 0, 0, W, H);
   X.restore();
   if (o.drawSubject !== false) {
-    if (cfg && (cfg.tint || cfg.rim || cfg.shade)) _applyLight(cvA, cA, d0, cfg);
+    if (useClay) _applyClaySurface(cvA, cA, W, H, effCfg, { ax: sx, ay: sy });
+    else if (effCfg && (effCfg.tint || effCfg.rim || effCfg.shade)) _applyLight(cvA, cA, d0, effCfg);
     X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.drawImage(cvA, 0, 0); X.restore();
   }
   return res;
+}
+
+// ---------- 2.5D plasticine clay material, body-locked thumbprint texture & tight-bounds clayify() ----------
+let _CLAY_TILE = null;
+const _CLAY_PATS = new WeakMap();
+const _CLAY_BUFS = [];
+function _getClayBuf(slot, minW, minH) {
+  let cv = _CLAY_BUFS[slot];
+  const qw = Math.min(W + 256, Math.max(256, (minW + 127) & ~127));
+  const qh = Math.min(H + 256, Math.max(256, (minH + 127) & ~127));
+  if (!cv) {
+    cv = _CLAY_BUFS[slot] = Object.assign(document.createElement('canvas'), { width: qw, height: qh });
+    cv._ctx = _trackCtx(cv.getContext('2d'));
+  } else if (cv.width < qw || cv.height < qh) {
+    cv.width = Math.max(cv.width, qw);
+    cv.height = Math.max(cv.height, qh);
+    if (cv._ctx?.[_MTRACK]) cv._ctx[_MTRACK].sp = 0;
+  }
+  return cv;
+}
+function _makeClayTile() {
+  const S = 256, G = 16, cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const c = cv.getContext('2d'), id = c.createImageData(S, S), d = id.data;
+  const rnd = mulberry(20261207);
+  // 1. Periodic 16x16 heightfield -> normal-mapped sculpted clay finger dimples (100% seamless at all 4 borders).
+  const grid = new Float32Array(G * G);
+  for (let i = 0; i < grid.length; i++) grid[i] = rnd();
+  const sampleH = (px, py) => {
+    const gx = ((px / S) * G + G * 4) % G, gy = ((py / S) * G + G * 4) % G;
+    const x0 = Math.floor(gx), y0 = Math.floor(gy), x1 = (x0 + 1) % G, y1 = (y0 + 1) % G;
+    const fx = gx - x0, fy = gy - y0;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = grid[y0 * G + x0], b = grid[y0 * G + x1], cc = grid[y1 * G + x0], dd = grid[y1 * G + x1];
+    return lerp(lerp(a, b, ux), lerp(cc, dd, ux), uy);
+  };
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const slope = (sampleH(x - 4, y - 4) - sampleH(x + 4, y + 4)) * 1.10;
+      const micro = (rnd() - .5) * .065;
+      const v = slope + micro;
+      const idx = (y * S + x) * 4;
+      if (v >= 0) {
+        d[idx] = 255; d[idx + 1] = 248; d[idx + 2] = 236;
+        d[idx + 3] = Math.min(27, Math.round(v * 34));
+      } else {
+        d[idx] = 36; d[idx + 1] = 18; d[idx + 2] = 28;
+        d[idx + 3] = Math.min(28, Math.round(-v * 35));
+      }
+    }
+  }
+  c.putImageData(id, 0, 0);
+  // 2. Seamless wrapped thumbprint whorl patches (concentric ridge + groove elliptical arcs).
+  c.lineCap = 'round';
+  for (let p = 0; p < 24; p++) {
+    const tx = rnd() * S, ty = rnd() * S, rot = rnd() * TAU;
+    const rings = 5 + Math.floor(rnd() * 3), baseR = 5 + rnd() * 5;
+    const a0 = rnd() * TAU, span = 1.3 + rnd() * 1.4;
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        const cx = tx + ox * S, cy = ty + oy * S;
+        if (cx < -44 || cx > S + 44 || cy < -44 || cy > S + 44) continue;
+        c.save(); c.translate(cx, cy); c.rotate(rot);
+        for (let r = 0; r < rings; r++) {
+          const rx = baseR + r * 3.1, ry = rx * .68;
+          c.lineWidth = 1.05;
+          c.strokeStyle = 'rgba(255,250,240,0.075)';
+          c.beginPath(); c.ellipse(0, 0, rx, ry, 0, a0, a0 + span); c.stroke();
+          c.strokeStyle = 'rgba(34,16,26,0.078)';
+          c.beginPath(); c.ellipse(.8, .8, rx, ry, 0, a0, a0 + span); c.stroke();
+        }
+        c.restore();
+      }
+    }
+  }
+  return cv;
+}
+function _getClayPattern(ctx) {
+  if (!_CLAY_TILE) _CLAY_TILE = _makeClayTile();
+  let pat = _CLAY_PATS.get(ctx);
+  if (!pat) { pat = ctx.createPattern(_CLAY_TILE, 'repeat'); _CLAY_PATS.set(ctx, pat); }
+  return pat;
+}
+function _applyClaySurface(cvA, cA, rw, rh, cfg = {}, patOpts = null) {
+  const dir = cfg.dir || [-.65, -.76], dl = Math.hypot(dir[0], dir[1]) || 1, lx = dir[0] / dl, ly = dir[1] / dl;
+  const mw = Math.max(2, rw >> 1), mh = Math.max(2, rh >> 1);
+  const cvM = _getClayBuf(4, mw + 4, mh + 4), cM = cvM._ctx;
+  cM.save(); cM.setTransform(1, 0, 0, 1, 0, 0); cM.clearRect(0, 0, mw + 4, mh + 4);
+  cM.drawImage(cvA, 0, 0, rw, rh, 0, 0, mw, mh); cM.restore();
+
+  const cvE = _getClayBuf(5, mw + 4, mh + 4), cE = cvE._ctx;
+  const bevelPass = (dx, dy, col, blurPx) => {
+    cE.save(); cE.setTransform(1, 0, 0, 1, 0, 0); cE.clearRect(0, 0, mw + 4, mh + 4);
+    cE.drawImage(cvM, 0, 0, mw, mh, 0, 0, mw, mh);
+    cE.globalCompositeOperation = 'destination-out';
+    cE.drawImage(cvM, 0, 0, mw, mh, dx, dy, mw, mh);
+    cE.globalCompositeOperation = 'source-in';
+    cE.fillStyle = col; cE.fillRect(0, 0, mw, mh);
+    cE.restore();
+    cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+    cA.globalCompositeOperation = 'source-atop';
+    if (blurPx > .1) cA.filter = `blur(${blurPx.toFixed(1)}px)`;
+    cA.drawImage(cvE, 0, 0, mw, mh, 0, 0, rw, rh);
+    cA.restore();
+  };
+  // 1. Macro wraparound plasticine form shadow + soft waxy satin specular sheen.
+  bevelPass(lx * ((cfg.shadePx ?? 16) * .5), ly * ((cfg.shadePx ?? 16) * .5), cfg.shade || 'rgba(36,18,28,0.27)', cfg.shadeBlur ?? 7);
+  bevelPass(-lx * ((cfg.rimPx ?? 6.5) * .5), -ly * ((cfg.rimPx ?? 6.5) * .5), cfg.rim || 'rgba(255,249,235,0.31)', cfg.rimBlur ?? 4.2);
+
+  // 2. Subtle warm tabletop bounce tint across lower silhouette & optional environmental tint.
+  if (cfg.bounce !== false) {
+    cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+    cA.globalCompositeOperation = 'source-atop';
+    const by1 = patOpts?.ay != null ? clamp(patOpts.ay, rh * .35, rh) : rh;
+    const by0 = Math.max(0, by1 - Math.max(90, rh * .34));
+    const bg = cA.createLinearGradient(0, by1, 0, by0);
+    bg.addColorStop(0, cfg.bounce || 'rgba(206,154,112,0.13)');
+    bg.addColorStop(1, 'rgba(206,154,112,0)');
+    cA.fillStyle = bg; cA.fillRect(0, by0, rw, by1 - by0 + 16);
+    cA.restore();
+  }
+  if (cfg.tint) {
+    cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+    cA.globalCompositeOperation = 'source-atop'; cA.globalAlpha = cfg.tintAlpha ?? 1;
+    cA.fillStyle = cfg.tint; cA.fillRect(0, 0, rw, rh);
+    cA.restore();
+  }
+
+  // 3. Body-locked procedural thumbprint & sculpt-dimple relief (anchored to character position & scale so it never swims).
+  if (cfg.texAlpha !== 0) {
+    const pat = _getClayPattern(cA);
+    if (pat) {
+      const pSc = clamp((patOpts?.s ?? 14) / 14, .58, 2.2);
+      const ax = patOpts?.ax ?? rw * .5, ay = patOpts?.ay ?? rh * .75;
+      const sx = (patOpts?.flip ? -1 : 1) * pSc, sy = pSc;
+      cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+      cA.globalCompositeOperation = 'source-atop';
+      cA.globalAlpha = cfg.texAlpha ?? .88;
+      cA.translate(ax, ay); cA.scale(sx, sy);
+      cA.fillStyle = pat;
+      cA.fillRect(-ax / sx - 16, -ay / sy - 16, rw / Math.abs(sx) + 32, rh / sy + 32);
+      cA.restore();
+    }
+  }
+}
+
+// Render any procedural JS character rig or prop fn() as a tactile 2.5D clay model with per-part bevels,
+// body-locked thumbprints, dual AO contact crease + softbox cast shadow, and exact screen-space anchor remapping.
+function clayify(fn, o = {}) {
+  const active = o.force ? fxEnabled('clay') !== false : fxEnabled('clay');
+  if (!active || _isVectorCtx()) return fn();
+  const cfg = o.light ? (LIGHT ? { ...LIGHT, ...o.light } : o.light) : (LIGHT ? { ...LIGHT, ...o } : o);
+  const dir = cfg.dir || [-.65, -.76], dl = Math.hypot(dir[0], dir[1]) || 1, lx = dir[0] / dl, ly = dir[1] / dl;
+  const outer = X, m = outer[_MTRACK] || outer.getTransform();
+  const hasAnchor = Number.isFinite(o.x) && Number.isFinite(o.y);
+  const [sx, sy] = hasAnchor ? [m.a * o.x + m.c * o.y + m.e, m.b * o.x + m.d * o.y + m.f] : [W * .5, H * .75];
+  const s = o.s || 14, airPx = (o.jump || 0) * s;
+
+  let rx0 = 0, ry0 = 0, rw = W, rh = H;
+  if (Array.isArray(o.bounds) && o.bounds.length === 4) {
+    rx0 = Math.floor(o.bounds[0]); ry0 = Math.floor(o.bounds[1]);
+    rw = Math.max(16, Math.ceil(o.bounds[2])); rh = Math.max(16, Math.ceil(o.bounds[3]));
+  } else if (hasAnchor) {
+    const padW = Math.ceil(o.pad?.[0] ?? Math.max(250, s * 22));
+    const padTop = Math.ceil((o.pad?.[1] ?? Math.max(350, s * 39)) + Math.max(0, airPx));
+    const padBot = Math.ceil(o.pad?.[2] ?? Math.max(110, s * 8));
+    rx0 = Math.max(-96, Math.floor(sx - padW));
+    ry0 = Math.max(-96, Math.floor(sy - padTop));
+    const rx1 = Math.min(W + 96, Math.ceil(sx + padW));
+    const ry1 = Math.min(H + 96, Math.ceil(sy + padBot));
+    rw = Math.max(32, rx1 - rx0);
+    rh = Math.max(32, ry1 - ry0);
+  }
+
+  // Slot 0..2 supports up to 3 nested clayify() calls without colliding with _layers.
+  const slot = Math.min(2, clayify._depth || 0);
+  clayify._depth = (clayify._depth || 0) + 1;
+  const cvA = _getClayBuf(slot, rw + 4, rh + 4), cA = cvA._ctx;
+  cA.save();
+  cA.setTransform(1, 0, 0, 1, 0, 0);
+  cA.clearRect(0, 0, rw + 2, rh + 2);
+  cA.beginPath(); cA.rect(0, 0, rw, rh); cA.clip();
+  cA.setTransform(m.a, m.b, m.c, m.d, m.e - rx0, m.f - ry0);
+
+  const ov0 = OVERLAYS.length;
+  X = cA;
+  let res;
+  try {
+    res = withClayStyle(cfg, fn);
+  } finally {
+    X = outer;
+    cA.restore();
+    clayify._depth--;
+  }
+
+  // Shift any queued overlays & returned [x, y] anchors back from cropped scratch coords to true screen px.
+  if (rx0 !== 0 || ry0 !== 0) {
+    for (let oi = ov0; oi < OVERLAYS.length; oi++) {
+      const origFn = OVERLAYS[oi];
+      OVERLAYS[oi] = () => { X.save(); X.translate(rx0, ry0); try { origFn(); } finally { X.restore(); } };
+    }
+    if (res && typeof res === 'object') {
+      if (Array.isArray(res) && res.length === 2 && typeof res[0] === 'number') {
+        res = [res[0] + rx0, res[1] + ry0];
+      } else {
+        for (const v of Object.values(res)) {
+          if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') {
+            v[0] += rx0; v[1] += ry0;
+          }
+        }
+      }
+    }
+  }
+
+  // Apply macro 2.5D bevel + body-locked thumbprint relief onto cvA.
+  cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0); cA.beginPath(); cA.rect(0, 0, rw, rh); cA.clip();
+  _applyClaySurface(cvA, cA, rw, rh, cfg, { ax: sx - rx0, ay: sy - airPx - ry0, s, flip: !!o.flip });
+  cA.restore();
+
+  // Grounding shadows & optional floor reflection in outer screen space before blitting cvA.
+  const shMode = o.shadow === undefined ? (hasAnchor ? 'floor' : false) : o.shadow;
+  X.save();
+  X.setTransform(1, 0, 0, 1, 0, 0);
+
+  if (o.reflect > .01 && hasAnchor) {
+    X.save();
+    X.translate(sx, sy + (o.reflectDy ?? 4));
+    X.scale(1, -(o.reflectScale ?? .32));
+    X.translate(-sx, -sy);
+    X.globalAlpha *= o.reflect;
+    if ((o.reflectBlur ?? 2) > .1) X.filter = `blur(${(o.reflectBlur ?? 2).toFixed(1)}px)`;
+    X.drawImage(cvA, 0, 0, rw, rh, rx0, ry0, rw, rh);
+    X.restore();
+  }
+
+  if (shMode === 'floor' || shMode === 'table' || (shMode === 'air' && Number.isFinite(o.groundY))) {
+    const gY = shMode === 'air' ? o.groundY : sy;
+    const airFade = clamp(1 - (o.jump || 0) / 14, .28, 1);
+    const mw = Math.max(2, rw >> 1), mh = Math.max(2, rh >> 1);
+    const cvS = _getClayBuf(6, mw + 4, mh + 4), cS = cvS._ctx;
+    cS.save(); cS.setTransform(1, 0, 0, 1, 0, 0); cS.clearRect(0, 0, mw + 4, mh + 4);
+    cS.drawImage(cvA, 0, 0, rw, rh, 0, 0, mw, mh);
+    cS.globalCompositeOperation = 'source-in';
+    cS.fillStyle = o.shadowColor ?? cfg.shadowColor ?? 'rgba(34,18,28,0.25)';
+    cS.fillRect(0, 0, mw, mh);
+    cS.restore();
+
+    const blurPx = (o.shadowBlur ?? cfg.shadowBlur ?? 6) * (1 + (1 - airFade) * .8);
+    const cvSB = _getClayBuf(7, mw + 4, mh + 4), cSB = cvSB._ctx;
+    cSB.save(); cSB.setTransform(1, 0, 0, 1, 0, 0); cSB.clearRect(0, 0, mw + 4, mh + 4);
+    cSB.filter = `blur(${Math.max(.5, blurPx * .5).toFixed(2)}px)`;
+    cSB.drawImage(cvS, 0, 0, mw, mh, 0, 0, mw, mh);
+    cSB.restore();
+
+    const skew = o.shadowSkew ?? cfg.shadowSkew ?? clamp(lx * .62, -1.15, 1.15);
+    const scaleY = o.shadowScaleY ?? cfg.shadowScaleY ?? .26;
+    X.save();
+    X.globalAlpha *= airFade;
+    X.translate(sx, gY + (o.shadowDy ?? 3));
+    X.transform(1, 0, skew, scaleY, 0, 0);
+    X.translate(-sx, -sy);
+    X.drawImage(cvSB, 0, 0, mw, mh, rx0, ry0, rw, rh);
+    X.restore();
+
+    // Tight dark ambient-occlusion contact crease directly beneath the clay base.
+    if (shMode !== 'air' && o.contact !== false) {
+      const ck = clamp(1 - (o.jump || 0) / 6.5, .15, 1);
+      const crx = Math.max(8, (o.contactRx ?? s * 3.1) * ck);
+      const cry = Math.max(4, (o.contactRy ?? s * .65) * ck);
+      const cg = X.createRadialGradient(sx, gY + 3, 1, sx, gY + 3, crx);
+      cg.addColorStop(0, `rgba(26,12,20,${((o.contactAlpha ?? .50) * ck).toFixed(3)})`);
+      cg.addColorStop(.62, `rgba(34,16,26,${((o.contactAlpha ?? .50) * .32 * ck).toFixed(3)})`);
+      cg.addColorStop(1, 'rgba(34,16,26,0)');
+      X.fillStyle = cg;
+      X.beginPath(); X.ellipse(sx, gY + 3, crx, cry, 0, 0, TAU); X.fill();
+    }
+  } else if (shMode === 'wall') {
+    X.save();
+    X.shadowColor = o.shadowColor ?? cfg.shadowColor ?? 'rgba(32,16,24,0.34)';
+    X.shadowBlur = o.shadowBlur ?? 7;
+    X.shadowOffsetX = -lx * (o.wallDist ?? 7);
+    X.shadowOffsetY = -ly * (o.wallDist ?? 9);
+    X.drawImage(cvA, 0, 0, rw, rh, rx0, ry0, rw, rh);
+    X.restore();
+    X.restore();
+    return res;
+  }
+
+  // Subtle ambient separation shadow against background plate + crisp clay puppet blit.
+  if (o.dropShadow !== false) {
+    X.shadowColor = 'rgba(34,16,26,0.18)';
+    X.shadowBlur = 8;
+    X.shadowOffsetX = -lx * 2.2;
+    X.shadowOffsetY = 3.5;
+  }
+  X.drawImage(cvA, 0, 0, rw, rh, rx0, ry0, rw, rh);
+  X.restore();
+  return res;
+}
+const clayObject = clayify;
+
+// Punch normalized [u, v] polygon holes out of the active plate transform (-dw/2..dw/2, -dh/2..dh/2)
+// via an evenodd clip so animated JS clay objects pass cleanly BEHIND pillars, mullions, or counters in a 3D plate.
+function withPlateOccluders(dw, dh, polys, fn) {
+  if (!polys?.length || _isVectorCtx()) return fn();
+  const px = u => -dw * .5 + u * dw, py = v => -dh * .5 + v * dh;
+  X.save();
+  X.beginPath();
+  X.rect(-dw, -dh, dw * 2, dh * 2);
+  for (const poly of polys) {
+    if (!poly || poly.length < 3) continue;
+    X.moveTo(px(poly[0][0]), py(poly[0][1]));
+    for (let i = 1; i < poly.length; i++) X.lineTo(px(poly[i][0]), py(poly[i][1]));
+    X.closePath();
+  }
+  X.clip('evenodd');
+  try { return fn(); } finally { X.restore(); }
 }
 
 // ---------- shot/scene colour grade (applied before grain & overlays, skipped on transparent exports) ----------

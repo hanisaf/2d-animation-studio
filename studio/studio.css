@@ -111,7 +111,8 @@ button.accent { background: var(--accent2); color: #1f1010; border-color: var(--
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 4px 11px; border-radius: 999px; font-size: 13px; }
 .chip.on { background: var(--accent); color: #2a1a10; border-color: var(--accent); }
-label.ck { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+label.ck { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; user-select: none; }
+label.ck input[type=checkbox] { accent-color: var(--accent); cursor: pointer; margin: 0; }
 input[type=range] { accent-color: var(--accent); }
 
 /* scene timeline: shot blocks over a scrubber */

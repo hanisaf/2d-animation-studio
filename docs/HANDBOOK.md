@@ -439,6 +439,9 @@ Rigs return screen-space **anchors** (`head`, `mouth`, `hatTip`, `handL`…). Sc
 | `camBegin(cx, cy, zoom, rot)` / `camEnd()` | 2D screen camera over the frame (roll, shake, punch-in). One level only. `toScreen()` maps through it |
 | `shakeXY(t, amount)` | deterministic shake offset `[dx, dy]`; pass `W/2 - dx, H/2 - dy` to `camBegin` |
 | `layer(fn, { blur, filter })` | paints fn into an offscreen layer, then composites it with a CSS filter |
+| `withLight(cfg, fn)`, `lit(fn, o)`, `castShadow(fn, footX, footY, o)` | directional M3 rim/cel lighting and projected silhouette floor shadow (+ optional `reflect`) |
+| `withClayStyle(cfg, fn)`, `clayify(fn, o)` (`clayObject`) | 2.5D plasticine clay material: per-part clay bulge gradients, sculpted crevice seams, rolled-clay limb cylinders, body-locked thumbprint/dimple relief, and dual contact-crease AO + softbox floor/table/wall shadows (`FX.clay`, `?clay=1`, `--clay` / `--no-clay`, `scene({ clay: true })`) |
+| `withPlateOccluders(dw, dh, polys, fn)` | punches normalized `[u, v]` polygon holes via `evenodd` clip so animated JS clay props pass cleanly behind architecture in pregenerated 3D diorama plates |
 | `measure(fn)` | runs fn invisibly and returns its result (anchors) |
 | `sfx(txt, x, y, size, colour, age, { life, rot, scale })` | comic sound effect: pops in, wobbles, fades |
 | `flash(k, colour)` | full-frame flash |

@@ -193,6 +193,14 @@ function clearTransitionCache() {
   _COMIC_THUMBS.clear();
 }
 
+function disposeTransitionBuffers() {
+  clearTransitionCache();
+  for (const cv of [_transBufA, _transBufB, _transBufScratch, _transPaperTile, _comicHalftoneTile]) {
+    if (cv) { cv.width = 0; cv.height = 0; }
+  }
+  _transBufA = _transBufB = _transBufScratch = _transPaperTile = _comicHalftoneTile = null;
+}
+
 // Subtle warm cold-press parchment fiber tile for the reverse side of curled storybook pages.
 function _getPaperBackPattern(ctx) {
   if (!_transPaperTile) {
@@ -268,7 +276,8 @@ function _prepareBuffers(sc, t, sh, prevSh) {
   const prevT = Math.max(prevSh.t0, prevSh.end - 1 / fps);
   const bufA = _ensureTransBuf('A');
   const bufB = _ensureTransBuf('B');
-  const keyA = `${sc.id}|${prevSh.index}|${prevT.toFixed(5)}|${FX.m2 ? 1 : 0}|${FX.m3 ? 1 : 0}|${_introSig(sc)}`;
+  const clayBit = typeof fxEnabled === 'function' && fxEnabled('clay', sc) ? 1 : 0;
+  const keyA = `${sc.id}|${prevSh.index}|${prevT.toFixed(5)}|${FX.m2 ? 1 : 0}|${FX.m3 ? 1 : 0}|${clayBit}|${_introSig(sc)}`;
   if (_transCacheKeyA !== keyA) {
     _renderShotToBuffer(bufA, prevT, prevSh);
     _transCacheKeyA = keyA;
@@ -933,7 +942,8 @@ function _getComicPanelThumb(sc, shotIdx, isPast) {
   const sampleT = isPast
     ? Math.max(t0, tEnd - 1 / fps)
     : Math.min(Math.max(t0, tEnd - 1 / fps), t0 + Math.min(0.28, (tEnd - t0) * 0.12));
-  const key = `${sc.id}|${shotIdx}|${sampleT.toFixed(4)}|${FX.m2 ? 1 : 0}|${FX.m3 ? 1 : 0}|${_introSig(sc)}`;
+  const clayBit = typeof fxEnabled === 'function' && fxEnabled('clay', sc) ? 1 : 0;
+  const key = `${sc.id}|${shotIdx}|${sampleT.toFixed(4)}|${FX.m2 ? 1 : 0}|${FX.m3 ? 1 : 0}|${clayBit}|${_introSig(sc)}`;
   let cv = _COMIC_THUMBS.get(key);
   if (cv) {
     _COMIC_THUMBS.delete(key); _COMIC_THUMBS.set(key, cv);

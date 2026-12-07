@@ -140,20 +140,26 @@
     }
     return sc;
   };
+  const clayQuery = q.has('clay') ? parseBool(q.get('clay')) : undefined;
+  const applyClayOverride = sc => {
+    if (sc && clayQuery !== undefined) sc._clayOverride = clayQuery;
+    return sc;
+  };
   if (q.has('m2')) FX.m2 = parseBool(q.get('m2'));
   if (q.has('m3')) FX.m3 = parseBool(q.get('m3'));
+  if (clayQuery !== undefined) FX.clay = clayQuery;
   const first = ASSETS.scene[q.get('scene')] ? q.get('scene') : REGISTRY.movie[0];
   let ACTIVE_COMIC = null;
   if (q.has('render')) {
     if (q.has('comic') && ASSETS.comic[q.get('comic')]) {
       ACTIVE_COMIC = await requireComic(q.get('comic'));
     } else {
-      await requireScene(first); applyIntroOverride(SCENES[first]); applyTransitionOverride(SCENES[first]); useScene(first);
+      await requireScene(first); applyIntroOverride(SCENES[first]); applyTransitionOverride(SCENES[first]); applyClayOverride(SCENES[first]); useScene(first);
     }
   }
   window.setScene = async id => {
     if (!ASSETS.scene[id]) throw new Error('unknown scene ' + id);
-    await requireScene(id); applyIntroOverride(SCENES[id]); applyTransitionOverride(SCENES[id]); useScene(id);
+    await requireScene(id); applyIntroOverride(SCENES[id]); applyTransitionOverride(SCENES[id]); applyClayOverride(SCENES[id]); useScene(id);
     const ch = typeof sceneCanvasHeight === 'function' ? sceneCanvasHeight(SCENE) : H;
     if (canvas.width !== W || canvas.height !== ch) { canvas.width = W; canvas.height = ch; X = canvas.getContext('2d'); if (typeof _trackCtx === 'function') _trackCtx(X); }
     return sceneInfo();
@@ -246,17 +252,41 @@
     const savedFx = JSON.parse(localStorage.getItem('studio.fx') || '{}');
     if (!q.has('m2') && typeof savedFx.m2 === 'boolean') FX.m2 = savedFx.m2;
     if (!q.has('m3') && typeof savedFx.m3 === 'boolean') FX.m3 = savedFx.m3;
+    if (!q.has('clay') && typeof savedFx.clay === 'boolean') FX.clay = savedFx.clay;
   } catch {}
-  const saveFx = () => { try { localStorage.setItem('studio.fx', JSON.stringify({ m2: FX.m2, m3: FX.m3 })); } catch {} };
+  const saveFx = () => { try { localStorage.setItem('studio.fx', JSON.stringify({ m2: FX.m2, m3: FX.m3, clay: FX.clay })); } catch {} };
+  const activeClayState = () => {
+    const sc = S?.mode === 'scene' && S?.id ? SCENES[S.id] : null;
+    return typeof fxEnabled === 'function' ? fxEnabled('clay', sc) : !!FX.clay;
+  };
   const fxTogglesHtml = () =>
     `<label class="ck" title="M2: tapered brush strokes, motion trails, smears & spring overshoot"><input type="checkbox" id="fx-m2"${FX.m2 ? ' checked' : ''}> brush &amp; motion (M2)</label>` +
-    `<label class="ck" title="M3: directional rim lighting, cel-shading, cast floor shadows & reflections"><input type="checkbox" id="fx-m3"${FX.m3 ? ' checked' : ''}> lighting &amp; shadows (M3)</label>`;
+    `<label class="ck" title="M3: directional rim lighting, cel-shading, cast floor shadows & reflections"><input type="checkbox" id="fx-m3"${FX.m3 ? ' checked' : ''}> lighting &amp; shadows (M3)</label>` +
+    `<label class="ck" title="Clay style: 2.5D plasticine bevels, sculpted seams, body-locked thumbprint texture & softbox shadows"><input type="checkbox" id="fx-clay"${activeClayState() ? ' checked' : ''}> clay style</label>`;
   function bindFxToggles() {
     for (const key of ['m2', 'm3']) {
       const el = $(`#fx-${key}`);
       if (!el) continue;
       el.checked = FX[key];
       el.onchange = e => { FX[key] = e.target.checked; saveFx(); S.dirty = true; };
+    }
+    const clayEl = $('#fx-clay');
+    if (clayEl) {
+      const sc = S.mode === 'scene' && S.id ? SCENES[S.id] : null;
+      const isNativeClayScene = !!(sc && (sc.clay || sc.fx?.clay));
+      clayEl.checked = activeClayState();
+      clayEl.onchange = e => {
+        if (isNativeClayScene) {
+          sc._clayOverride = e.target.checked;
+        } else {
+          if (sc) delete sc._clayOverride;
+          FX.clay = e.target.checked;
+          saveFx();
+        }
+        if (typeof clearStaticLayers === 'function') clearStaticLayers();
+        if (typeof clearTransitionCache === 'function') clearTransitionCache();
+        S.dirty = true;
+      };
     }
   }
   const S = { mode: 'scene', id: null, t: 0, playing: false, speed: 1, loop: false, dirty: true, exporting: false, playMode: q.get('play') === 'true', movieActive: -1,
@@ -510,7 +540,8 @@
     if (mobileDocsBtn) mobileDocsBtn.hidden = mode === 'movie' || mode === 'doc';
     if (mode === 'doc') { showDoc(id, (PROJECT_DOCS.find(d => d[0] === id) || [])[1] || id, true); history.replaceState(null, '', `?doc=${id}`); return; }
     syncStageCanvas();
-    if (mode === 'scene') { applyIntroOverride(SCENES[id]); applyTransitionOverride(SCENES[id]); useScene(id); scenePanel(SCENES[id]); }
+    if (mode === 'scene') { applyIntroOverride(SCENES[id]); applyTransitionOverride(SCENES[id]); applyClayOverride(SCENES[id]); useScene(id); scenePanel(SCENES[id]); }
+    else if (mode !== 'movie') { useScene(null); }
     if (mode === 'comic') {
       const c = COMICS[id];
       ACTIVE_COMIC = c;
@@ -985,6 +1016,9 @@
       const url = new URL(location.href), params = { scene: sc.id, play: 'true' };
       if (!FX.m2) params.m2 = '0';
       if (!FX.m3) params.m3 = '0';
+      const clayNow = typeof fxEnabled === 'function' ? fxEnabled('clay', sc) : !!FX.clay;
+      const clayDefault = !!(sc.clay || sc.fx?.clay);
+      if (clayNow !== clayDefault) params.clay = clayNow ? '1' : '0';
       if (sc.isIntroScene && sc.introConfig) {
         if (sc.introConfig.title) params.title = sc.introConfig.title;
         if (sc.introConfig.subtitle) params.subtitle = sc.introConfig.subtitle;
