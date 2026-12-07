@@ -1786,7 +1786,7 @@
   }
 
   scene({
-    intro: { style: 'storybook', showTitle: true, title: 'Palm Pals: The Adventure', subtitle: 'Storybook Edition · By Jenna Safadi', dur: 10 },
+    intro: { style: 'storybook', showTitle: true, title: 'Palm Pals: The Adventure', subtitle: 'Storybook Edition · By Jenna Safadi', dur: 12 },
     duration: 180,
     fps: 24,
     bpm: 112,

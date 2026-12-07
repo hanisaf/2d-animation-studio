@@ -1729,7 +1729,7 @@
   }
 
   scene({
-    intro: { style: 'classic', showTitle: true, title: 'Palm Pals: The Adventure', subtitle: 'By Jenna Safadi', dur: 10 },
+    intro: { style: 'classic', showTitle: true, title: 'Palm Pals: The Adventure', subtitle: 'By Jenna Safadi', dur: 12 },
     duration: 180,
     fps: 24,
     bpm: 112,

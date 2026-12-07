@@ -15,17 +15,39 @@
 //        - URL `?intro=1|title|storybook|storybook-title`
 //        - CLI `node render.mjs --scene=<id> --with-intro[=title|storybook|storybook-title] [--intro-title=...] [--intro-subtitle=...]`
 
+// Selectable intro tunes exposed in Studio UI, scene({ intro: { tune } }), URL ?introTune=..., and CLI --intro-tune=...
+const STUDIO_INTRO_TUNES = [
+  { id: 'oriental', label: 'Oriental (Hijaz)' },
+  { id: 'fanfare', label: 'Classic Fanfare' },
+  { id: 'musicbox', label: 'Storybook Music Box' },
+  { id: 'playful', label: 'Playful Cartoon' },
+  { id: 'none', label: 'Silent' },
+];
+
 const STUDIO_INTRO_DEFAULTS = {
   style: 'classic',       // 'classic' | 'storybook'
-  durCrest: 6.0,
-  durTitle: 10.0,
-  durStandalone: 10.0,
+  tune: 'oriental',       // 'oriental' | 'fanfare' | 'musicbox' | 'playful' | 'none'
+  durCrest: 8.0,
+  durTitle: 12.0,
+  durStandalone: 12.0,
   brandTop: 'SAFADI',
   brandBottom: 'ANIMATION STUDIO',
   presents: 'proudly presents',
   transition: 'dissolve', // 'dissolve' (smooth optical crossfade into shot 0) | 'iris' (iris-out → iris-in)
   transitionDur: 1.35,
 };
+
+function _normalizeIntroTune(raw, fallback = STUDIO_INTRO_DEFAULTS.tune) {
+  if (raw === false) return 'none';
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const s = String(raw).toLowerCase().trim();
+  if (s === 'none' || s === 'off' || s === 'silent' || s === '0' || s === 'false') return 'none';
+  if (s === 'fanfare' || s === 'classic') return 'fanfare';
+  if (s === 'musicbox' || s === 'music-box' || s === 'music_box' || s === 'storybook' || s === 'harp') return 'musicbox';
+  if (s === 'playful' || s === 'cartoon' || s === 'bounce') return 'playful';
+  if (s === 'oriental' || s === 'hijaz' || s === 'arabic') return 'oriental';
+  return fallback;
+}
 
 // Optional Movie Composer context so standalone bumpers dissolve directly into the next clip.
 let _INTRO_NEXT_CLIP = null;
@@ -49,28 +71,38 @@ function normalizeStudioIntro(opt, sc = null) {
     o = typeof opt === 'object' ? opt : {};
   }
   const style = o.style === 'storybook' ? 'storybook' : STUDIO_INTRO_DEFAULTS.style;
-  const showTitle = Boolean(o.showTitle || (o.title && String(o.title).trim()));
   const sid = sc?.id;
   const assetMeta = sid && typeof ASSETS !== 'undefined' ? ASSETS.scene?.[sid] : null;
-  const seriesId = sid && typeof REGISTRY !== 'undefined' ? REGISTRY.sceneSeries?.[sid] : null;
-  const seriesMeta = seriesId && typeof SERIES !== 'undefined' ? SERIES[seriesId] : null;
-  const title = o.title !== undefined ? o.title : (showTitle ? (sc?.title || assetMeta?.title || '') : '');
-  const subtitle = o.subtitle !== undefined ? o.subtitle : (showTitle ? (seriesMeta?.title || '') : '');
-  const hasTitle = Boolean(showTitle && String(title || '').trim());
+  const baseIntro = sc?._base?.intro && typeof sc._base.intro === 'object' ? sc._base.intro : null;
+  const explicitTitle = o.title !== undefined ? String(o.title) : undefined;
+  const explicitSub = o.subtitle !== undefined ? String(o.subtitle) : undefined;
+  const hasExplicitTitle = Boolean(explicitTitle && explicitTitle.trim());
+  const hasExplicitSub = Boolean(explicitSub && explicitSub.trim());
+  const showTitle = Boolean(o.showTitle || hasExplicitTitle || (!o.standalone && hasExplicitSub));
+  const defaultTitle = baseIntro?.title !== undefined ? baseIntro.title : (sc?.title || assetMeta?.title || '');
+  const defaultSub = baseIntro?.subtitle !== undefined ? baseIntro.subtitle : '';
+  const title = explicitTitle !== undefined ? explicitTitle : (showTitle ? defaultTitle : '');
+  const subtitle = explicitSub !== undefined ? explicitSub : (showTitle ? defaultSub : '');
+  const eyebrow = o.eyebrow !== undefined ? String(o.eyebrow).trim() : (showTitle ? String(baseIntro?.eyebrow || '').trim() : '');
+  const hasTitle = Boolean(showTitle && (String(title || '').trim() || String(subtitle || '').trim()));
   const defaultDur = o.standalone
     ? STUDIO_INTRO_DEFAULTS.durStandalone
     : (hasTitle ? STUDIO_INTRO_DEFAULTS.durTitle : STUDIO_INTRO_DEFAULTS.durCrest);
   const dur = Number.isFinite(o.dur) && o.dur > 1.5 ? o.dur : defaultDur;
+  const baseTune = baseIntro?.tune !== undefined ? _normalizeIntroTune(baseIntro.tune) : STUDIO_INTRO_DEFAULTS.tune;
+  const tune = o.music === false ? 'none' : _normalizeIntroTune(o.tune, baseTune);
   const transition = o.transition || STUDIO_INTRO_DEFAULTS.transition;
   const transitionDur = Number.isFinite(o.transitionDur)
     ? clamp(o.transitionDur, 0.4, Math.min(2.2, dur * 0.3))
     : STUDIO_INTRO_DEFAULTS.transitionDur;
   return {
     style,
+    tune,
     standalone: Boolean(o.standalone),
     showTitle: hasTitle,
     title: String(title || '').trim(),
     subtitle: String(subtitle || '').trim(),
+    eyebrow,
     brandTop: o.brandTop ?? STUDIO_INTRO_DEFAULTS.brandTop,
     brandBottom: o.brandBottom ?? STUDIO_INTRO_DEFAULTS.brandBottom,
     presents: o.presents ?? STUDIO_INTRO_DEFAULTS.presents,
@@ -79,17 +111,17 @@ function normalizeStudioIntro(opt, sc = null) {
     transitionDur,
     irisIn: o.irisIn !== false,
     irisOut: o.irisOut !== false,
-    music: o.music !== false,
+    music: o.music !== false && tune !== 'none',
   };
 }
 
-// Compute phase timing markers cleanly for any duration (tuned for 10.0 s pacing).
+// Compute phase timing markers cleanly for any duration (tuned for 12.0 s title / 8.0 s crest pacing).
 function _introTiming(cfg, D) {
   if (!cfg.showTitle) {
-    // 10 s standalone crest (or 6 s prepended crest-only): scale opening comfortably without feeling sluggish.
-    const s = D <= 6.5 ? (D / 5.5) : (D / 8.2);
+    // 12 s standalone crest (or 8 s prepended crest-only): crisp opening with unhurried crest hold.
+    const s = D <= 8.5 ? (D / 7.2) : (D / 9.8);
     return {
-      irisInEnd: Math.min(0.70, 0.52 * s),
+      irisInEnd: Math.min(0.72, 0.52 * s),
       crestAt: 0.30 * s,
       laurelA: 0.62 * s, laurelB: 1.55 * s,
       starAt: 0.68 * s,
@@ -98,73 +130,298 @@ function _introTiming(cfg, D) {
       ruleA: 1.66 * s, ruleB: 2.34 * s,
       presAt: 1.86 * s,
       glint1A: 2.05 * s, glint1B: 3.00 * s,
-      glint2A: Math.min(D - 2.35, 3.65 * s), glint2B: Math.min(D - 1.45, 4.55 * s),
+      glint2A: Math.min(D - 2.45, 4.15 * s), glint2B: Math.min(D - 1.55, 5.15 * s),
     };
   }
-  const s = D / 10.0;
+  const s = D / 12.0;
   return {
     irisInEnd: 0.58 * s,
     crestAt: 0.34 * s,
-    laurelA: 0.68 * s, laurelB: 1.68 * s,
+    laurelA: 0.68 * s, laurelB: 1.72 * s,
     starAt: 0.76 * s,
     wordAt: 0.94 * s,
-    ribbonA: 1.02 * s, ribbonB: 1.85 * s,
-    ruleA: 1.82 * s, ruleB: 2.48 * s,
-    presAt: 2.00 * s,
-    glint1A: 2.18 * s, glint1B: 3.12 * s,
-    glint2A: 3.65 * s, glint2B: 4.50 * s,
-    presOutA: 4.65 * s, presOutB: 5.02 * s,
-    liftA: 4.78 * s, liftB: 5.58 * s,
-    cardAt: 5.22 * s,
-    cardGlintA: 5.95 * s, cardGlintB: 7.05 * s,
-    cardGlint2A: 7.45 * s, cardGlint2B: 8.40 * s,
+    ribbonA: 1.04 * s, ribbonB: 1.88 * s,
+    ruleA: 1.84 * s, ruleB: 2.52 * s,
+    presAt: 2.04 * s,
+    glint1A: 2.25 * s, glint1B: 3.25 * s,
+    glint2A: 3.85 * s, glint2B: 4.75 * s,
+    presOutA: 5.00 * s, presOutB: 5.42 * s,
+    liftA: 5.12 * s, liftB: 5.95 * s,
+    cardAt: 5.56 * s,
+    cardGlintA: 6.50 * s, cardGlintB: 7.75 * s,
+    cardGlint2A: 8.65 * s, cardGlint2B: 9.85 * s,
   };
 }
 
-// Procedural soundtrack spec for studio/music.js (Classic Golden-Age Fanfare OR Storybook Music-Box/Harp).
+// Procedural soundtrack spec for studio/music.js supporting selectable tunes:
+//   - 'oriental' (default): Maqam Hijaz Takht (Oud, Qanun, Ney/Strings, Darbuka & Riq)
+//   - 'fanfare'           : Classic Golden-Age Cartoon D-major Fanfare
+//   - 'musicbox'          : Warm Storybook Music-Box & Harp
+//   - 'playful'           : Upbeat Playful Cartoon Bounce
+//   - 'none'              : Silent
 function studioIntroMusic(opt = {}) {
-  const cfg = normalizeStudioIntro(opt === true ? {} : opt) || { style: 'classic', dur: STUDIO_INTRO_DEFAULTS.durCrest, showTitle: false };
+  const cfg = normalizeStudioIntro(opt === true ? {} : opt) || { style: 'classic', tune: STUDIO_INTRO_DEFAULTS.tune, dur: STUDIO_INTRO_DEFAULTS.durCrest, showTitle: false, music: true };
+  if (!cfg.music || cfg.tune === 'none') return null;
   const D = cfg.dur, tm = _introTiming(cfg, D);
   const isStory = cfg.style === 'storybook';
-  const cues = isStory
-    ? [
-      { at: Math.max(0.10, tm.crestAt - 0.12), type: 'harp' },
-      { at: tm.ribbonA, type: 'plip' },
-      { at: tm.ribbonB - 0.12, type: 'pop' },
-      { at: tm.presAt + 0.12, type: 'ding' },
-    ]
-    : [
-      { at: Math.max(0.08, tm.crestAt - 0.16), type: 'drumroll', dur: Math.max(0.65, tm.ribbonA - tm.crestAt + 0.15) },
-      { at: tm.ribbonA, type: 'pop' },
-      { at: tm.ribbonA + 0.08, type: 'harp' },
-      { at: tm.presAt + 0.12, type: 'ding' },
+
+  if (cfg.tune === 'fanfare' || cfg.tune === 'musicbox' || cfg.tune === 'playful') {
+    const isBox = cfg.tune === 'musicbox';
+    const isPlay = cfg.tune === 'playful';
+    const cues = isBox
+      ? [
+        { at: Math.max(0.10, tm.crestAt - 0.10), type: 'harp' },
+        { at: tm.ribbonA, type: 'plip' },
+        { at: tm.ribbonB - 0.12, type: 'pop' },
+        { at: tm.presAt + 0.12, type: 'ding' },
+      ]
+      : isPlay
+        ? [
+          { at: Math.max(0.10, tm.crestAt - 0.08), type: 'whoosh' },
+          { at: tm.ribbonA, type: 'pop' },
+          { at: tm.ribbonB - 0.10, type: 'plip' },
+          { at: tm.presAt + 0.12, type: 'ding' },
+        ]
+        : [
+          { at: Math.max(0.08, tm.crestAt - 0.14), type: 'drumroll', dur: Math.max(0.68, tm.ribbonA - tm.crestAt + 0.14) },
+          { at: tm.ribbonA, type: 'pop' },
+          { at: tm.ribbonA + 0.08, type: 'harp' },
+          { at: tm.presAt + 0.12, type: 'ding' },
+        ];
+    const sections = [
+      { at: 0, energy: isBox ? 0.18 : (isPlay ? 0.24 : 0.0) },
+      { at: tm.ribbonA, energy: isBox ? 0.56 : (isPlay ? 0.76 : 0.72) },
     ];
-  const sections = [
-    { at: 0, energy: isStory ? 0.16 : 0.0 },
-    { at: tm.ribbonA, energy: isStory ? 0.56 : 0.72 },
-  ];
-  if (cfg.showTitle) {
-    sections.push({ at: tm.presOutA, energy: isStory ? 0.34 : 0.42 });
-    sections.push({ at: tm.cardAt + 0.08, energy: isStory ? 0.58 : 0.74 });
-    sections.push({ at: Math.max(tm.cardAt + 1.8, D - 1.55), energy: 0.22 });
-    sections.push({ at: Math.max(tm.cardAt + 2.4, D - 0.95), energy: 0.0 });
-    cues.push({ at: tm.liftA + 0.15, type: isStory ? 'plip' : 'whoosh' });
-    cues.push({ at: tm.cardAt + 0.05, type: 'harp' });
-    cues.push({ at: tm.cardAt + 0.42, type: 'ding' });
-    cues.push({ at: Math.max(tm.cardAt + 2.2, D - 1.15), type: 'harp' });
-  } else {
-    sections.push({ at: Math.max(tm.presAt + 1.4, D - 1.75), energy: isStory ? 0.32 : 0.36 });
-    sections.push({ at: Math.max(tm.presAt + 2.1, D - 0.95), energy: 0.0 });
-    cues.push({ at: Math.max(tm.presAt + 1.5, D - 1.25), type: 'harp' });
+    if (cfg.showTitle) {
+      sections.push({ at: tm.presOutA, energy: isBox ? 0.34 : 0.44 });
+      sections.push({ at: tm.cardAt + 0.08, energy: isBox ? 0.60 : (isPlay ? 0.80 : 0.76) });
+      sections.push({ at: Math.max(tm.cardAt + 2.2, D - 1.75), energy: 0.24 });
+      sections.push({ at: Math.max(tm.cardAt + 3.0, D - 1.05), energy: 0.0 });
+      cues.push({ at: tm.liftA + 0.14, type: isBox ? 'plip' : 'whoosh' });
+      cues.push({ at: tm.cardAt + 0.05, type: isPlay ? 'pop' : 'harp' });
+      cues.push({ at: tm.cardAt + 0.46, type: 'ding' });
+      cues.push({ at: Math.max(tm.cardAt + 2.8, D - 1.25), type: 'harp' });
+    } else {
+      sections.push({ at: Math.max(tm.presAt + 1.8, D - 1.95), energy: isBox ? 0.34 : 0.40 });
+      sections.push({ at: Math.max(tm.presAt + 2.6, D - 1.05), energy: 0.0 });
+      cues.push({ at: Math.max(tm.presAt + 2.0, D - 1.35), type: 'harp' });
+    }
+    return {
+      tune: cfg.tune,
+      dur: D,
+      bpm: isPlay ? 124 : (isBox ? 102 : 112),
+      tonic: isPlay ? 65 : 62, // F major for bouncy playful cartoon; D major for classic fanfare & storybook music box
+      chords: isPlay ? [0, 4, 5, 3, 0, 3, 4, 0] : (isBox ? [0, 3, 4, 0, 5, 3, 4, 0] : [0, 3, 4, 0]),
+      motif: isPlay ? [0, 4, 2, 7, 5, 4, 2, 4] : (isBox ? [0, 2, 4, 7, 5, 4, 2, 0] : [0, 2, 4, 7, 6, 4, 2, 4]),
+      sections,
+      cues,
+    };
   }
+
+  const melody = [], bass = [], perc = [], qanun = [];
+
+  // 1. Opening Awakening (0.06 s -> tm.ribbonA): low D-A drone, accelerating Darbuka/Riq roll & rising Qanun Hijaz glissando
+  const tOpen = Math.max(0.55, tm.ribbonA);
+  bass.push({ at: 0.08, dur: Math.min(1.6, tOpen + 0.45), semi: -12, level: 0.85 });
+  bass.push({ at: 0.12, dur: Math.min(1.4, tOpen + 0.35), semi: -5, level: 0.52 });
+  melody.push({ at: 0.16, dur: Math.max(0.35, tOpen - 0.14), semi: 0, level: 0.42, neyOnly: true });
+
+  const rollStart = 0.12, rollSpan = Math.max(0.32, tOpen - 0.18);
+  const rollSteps = [0, 0.19, 0.36, 0.50, 0.63, 0.74, 0.84, 0.93];
+  for (let i = 0; i < rollSteps.length; i++) {
+    const rt = rollStart + rollSteps[i] * rollSpan;
+    const grow = 0.45 + 0.55 * (i / (rollSteps.length - 1));
+    perc.push({ at: rt, kind: i === rollSteps.length - 2 ? 'dum' : (i % 2 === 0 ? 'ka' : 'tak'), level: 0.62 * grow });
+    if (i % 2 === 1) perc.push({ at: rt, kind: 'riq', level: 0.45 * grow });
+  }
+  const glissStart = Math.max(0.24, tOpen - 0.50);
+  qanun.push({
+    at: glissStart,
+    semis: [0, 1, 4, 5, 7, 8, 11, 12, 13, 16, 19],
+    spacing: Math.min(0.044, (tOpen - glissStart + 0.06) / 11),
+    level: 0.88,
+    dur: 0.95,
+  });
+  perc.push({ at: tOpen, kind: 'shimmer', level: 0.78, dur: 0.38 });
+
+  // Helper to schedule an 8-step Arabic Maqsum bar (Dum - Tak - ka - Tak - Dum - ka - Tak - ka)
+  const addMaqsumBar = (t0, e, bassRoot = -12, bassFifth = -5, energy = 1, isCadenceBar = false) => {
+    const hits = isCadenceBar
+      ? [[0, 'dum', 1.0], [1, 'tak', 0.78], [2, 'ka', 0.45], [3, 'tak', 0.82], [4, 'dum', 1.05], [5, 'tak', 0.80], [6, 'dum', 1.12]]
+      : [[0, 'dum', 0.96], [1, 'tak', 0.78], [2, 'ka', 0.42], [3, 'tak', 0.82], [4, 'dum', 0.92], [5, 'ka', 0.42], [6, 'tak', 0.80], [7, 'ka', 0.48]];
+    for (const [st, kind, lv] of hits) {
+      const ht = t0 + st * e;
+      if (ht < D - 0.15) perc.push({ at: ht, kind, level: lv * energy });
+      if ((st === 1 || st === 3 || st === 6) && ht < D - 0.15) perc.push({ at: ht, kind: 'riq', level: 0.55 * energy });
+    }
+    if (t0 < D - 0.2) bass.push({ at: t0, dur: e * 3.4, semi: bassRoot, level: 0.82 * energy });
+    if (t0 + 3 * e < D - 0.2) bass.push({ at: t0 + 3 * e, dur: e * 1.4, semi: bassFifth, level: 0.56 * energy });
+    if (t0 + 4 * e < D - 0.2) bass.push({ at: t0 + 4 * e, dur: e * (isCadenceBar ? 2.2 : 3.2), semi: bassRoot, level: 0.78 * energy });
+  };
+
+  const hasSecondHalf = D > 7.2;
+  const pAEnd = hasSecondHalf
+    ? (cfg.showTitle ? tm.liftA : D * 0.475)
+    : Math.max(tOpen + 2.2, D - 1.15);
+  const eA = (pAEnd - tOpen) / 16;
+
+  // 2. Phrase A: Signature Safadi Hijaz Theme ("SAFADI ANIMATION STUDIO · proudly presents")
+  addMaqsumBar(tOpen, eA, -12, -5, 0.92, false);
+  addMaqsumBar(tOpen + 8 * eA, eA, -7, -5, 0.90, !hasSecondHalf);
+
+  const phraseA = [
+    // Bar 1: Rising Hijaz call (D4 -> Eb4 -> F#4 -> G4 -> A4~ -> Bb4 -> A4 -> G4)
+    { st: 0.0, dur: 0.95, semi: 0, lv: 0.95, ney: true },
+    { st: 1.0, dur: 0.95, semi: 1, lv: 0.88, ney: true },
+    { st: 2.0, dur: 0.98, semi: 4, lv: 0.96, grace: 5, ney: true },
+    { st: 3.0, dur: 0.95, semi: 5, lv: 0.90, ney: true },
+    { st: 4.0, dur: 1.48, semi: 7, lv: 1.04, tremolo: true, ney: true },
+    { st: 5.5, dur: 0.72, semi: 8, lv: 0.86 },
+    { st: 6.25, dur: 0.72, semi: 7, lv: 0.84 },
+    { st: 7.0, dur: 0.95, semi: 5, lv: 0.86, ney: true },
+    // Bar 2: Damascene Hijaz answer (Bb4 -> A4 -> G4 -> F#4 -> G4-F#4-Eb4 -> D4)
+    { st: 8.0, dur: 0.98, semi: 8, lv: 0.96, grace: 7, ney: true },
+    { st: 9.0, dur: 0.95, semi: 7, lv: 0.90, ney: true },
+    { st: 10.0, dur: 0.95, semi: 5, lv: 0.88, grace: 7 },
+    { st: 11.0, dur: 0.95, semi: 4, lv: 0.92, ney: true },
+    { st: 12.0, dur: 0.65, semi: 5, lv: 0.90 },
+    { st: 12.66, dur: 0.65, semi: 4, lv: 0.88 },
+    { st: 13.33, dur: 0.66, semi: 1, lv: 0.92, ney: true },
+    { st: 14.0, dur: hasSecondHalf ? 1.85 : 1.15, semi: 0, lv: 1.02, grace: 1, ney: true },
+  ];
+  for (const n of phraseA) {
+    melody.push({
+      at: tOpen + n.st * eA,
+      dur: n.dur * eA,
+      semi: n.semi,
+      level: n.lv,
+      graceSemi: n.grace,
+      tremolo: Boolean(n.tremolo),
+      ney: Boolean(n.ney),
+    });
+  }
+  // Sparkling Qanun Hijaz chord on "proudly presents"
+  qanun.push({ at: tm.presAt + 0.04, semis: [0, 4, 7, 12, 16], spacing: 0.036, level: 0.76, dur: 0.95 });
+
+  if (!hasSecondHalf) {
+    // Short 6 s crest-only Qafla tag (A3 -> D4 + shimmering Hijaz arpeggio across dissolve)
+    const tTag = tOpen + 15.0 * eA;
+    melody.push({ at: tTag, dur: 0.9 * eA, semi: -5, level: 0.88 });
+    melody.push({ at: tOpen + 15.9 * eA, dur: Math.max(0.85, D - (tOpen + 15.9 * eA)), semi: 0, level: 1.05, octave: true, ney: true });
+    bass.push({ at: tOpen + 15.9 * eA, dur: 1.25, semi: -12, level: 0.95 });
+    perc.push({ at: tOpen + 15.9 * eA, kind: 'dum', level: 1.05 });
+    perc.push({ at: tOpen + 15.9 * eA, kind: 'shimmer', level: 0.76, dur: 0.45 });
+    qanun.push({ at: tOpen + 16.0 * eA, semis: [-12, -5, 0, 4, 7, 12, 16], spacing: 0.045, level: 0.82, dur: 1.35 });
+  } else {
+    // 3. Bridge Pickup & Phrase B: Soaring Upper-Octave Hijaz Climax & Royal Levantine Qafla
+    const tB = cfg.showTitle ? tm.cardAt : D * 0.525;
+    const bridgeSpan = Math.max(0.24, tB - pAEnd);
+    const pickupSemis = [7, 8, 11]; // A4 -> Bb4 -> C#5 (Hijaz Kar leading tone into high D5!)
+    for (let i = 0; i < pickupSemis.length; i++) {
+      const pt = pAEnd + (i / pickupSemis.length) * bridgeSpan;
+      melody.push({ at: pt, dur: (bridgeSpan / 3) * 1.05, semi: pickupSemis[i], level: 0.84 + i * 0.06 });
+      perc.push({ at: pt, kind: i % 2 === 0 ? 'ka' : 'tak', level: 0.62 + i * 0.1 });
+    }
+    qanun.push({ at: Math.max(pAEnd, tB - 0.28), semis: [4, 5, 7, 8, 11, 12, 16], spacing: 0.036, level: 0.88, dur: 0.95 });
+    perc.push({ at: tB, kind: 'shimmer', level: 0.84, dur: 0.42 });
+
+    const pBEnd = Math.max(tB + 2.8, D - 1.35);
+    const useLongPhraseB = (pBEnd - tB) >= 4.4;
+    const eB = (pBEnd - tB) / (useLongPhraseB ? 20 : 16);
+    addMaqsumBar(tB, eB, -12, -5, 1.0, false);
+    addMaqsumBar(tB + 8 * eB, eB, -7, -5, 0.96, !useLongPhraseB);
+    if (useLongPhraseB) {
+      // Closing half-bar Maqsum Qafla pulse (steps 16..20) maintaining identical groove tempo at 12 s
+      const tQ = tB + 16 * eB;
+      perc.push({ at: tQ, kind: 'dum', level: 1.0 });
+      perc.push({ at: tQ + eB, kind: 'tak', level: 0.84 });
+      perc.push({ at: tQ + eB, kind: 'riq', level: 0.58 });
+      bass.push({ at: tQ, dur: eB * 1.9, semi: -12, level: 0.85 });
+    }
+
+    const phraseB = useLongPhraseB
+      ? [
+        // Bar 3: Triumphant Title Card reveal (D5! -> C5 -> Bb4 -> A4 | Bb4 -> A4 -> G4 -> F#4)
+        { st: 0.0, dur: 1.48, semi: 12, lv: 1.08, octave: true, tremolo: true, ney: true },
+        { st: 1.5, dur: 0.74, semi: 10, lv: 0.90 },
+        { st: 2.25, dur: 0.74, semi: 8, lv: 0.90, ney: true },
+        { st: 3.0, dur: 0.98, semi: 7, lv: 0.96, grace: 8, ney: true },
+        { st: 4.0, dur: 0.74, semi: 8, lv: 0.92, ney: true },
+        { st: 4.75, dur: 0.74, semi: 7, lv: 0.88 },
+        { st: 5.5, dur: 0.95, semi: 5, lv: 0.90 },
+        { st: 6.5, dur: 1.45, semi: 4, lv: 0.96, grace: 5, ney: true },
+        // Bar 4: Soaring Damascene cascade (G4 -> A4 -> Bb4 -> C5 -> Bb4 -> A4 -> G4 -> F#4)
+        { st: 8.0, dur: 0.95, semi: 5, lv: 0.92, ney: true },
+        { st: 9.0, dur: 0.95, semi: 7, lv: 0.94 },
+        { st: 10.0, dur: 0.98, semi: 8, lv: 0.98, grace: 7, ney: true },
+        { st: 11.0, dur: 0.95, semi: 10, lv: 0.94, ney: true },
+        { st: 12.0, dur: 0.98, semi: 8, lv: 0.96, tremolo: true, ney: true },
+        { st: 13.0, dur: 0.95, semi: 7, lv: 0.92 },
+        { st: 14.0, dur: 0.95, semi: 5, lv: 0.90, grace: 7 },
+        { st: 15.0, dur: 0.95, semi: 4, lv: 0.94, ney: true },
+        // Final Qafla Half-Bar (G4 -> F#4 -> Eb4 -> D4 — A3 -> D4/D5!)
+        { st: 16.0, dur: 0.65, semi: 5, lv: 0.94 },
+        { st: 16.66, dur: 0.65, semi: 4, lv: 0.92 },
+        { st: 17.33, dur: 0.66, semi: 1, lv: 0.96, ney: true },
+        { st: 18.0, dur: 0.98, semi: 0, lv: 1.02, grace: 1, ney: true },
+        { st: 19.0, dur: 0.96, semi: -5, lv: 0.92 },
+        { st: 20.0, dur: Math.max(2.4, (D - (tB + 20 * eB)) / eB), semi: 0, lv: 1.08, octave: true, ney: true },
+      ]
+      : [
+        // Bar 3: Triumphant Title Card reveal (D5! -> C5 -> Bb4 -> A4 | Bb4 -> A4 -> G4 -> F#4)
+        { st: 0.0, dur: 1.48, semi: 12, lv: 1.08, octave: true, tremolo: true, ney: true },
+        { st: 1.5, dur: 0.74, semi: 10, lv: 0.90 },
+        { st: 2.25, dur: 0.74, semi: 8, lv: 0.90, ney: true },
+        { st: 3.0, dur: 0.98, semi: 7, lv: 0.96, grace: 8, ney: true },
+        { st: 4.0, dur: 0.74, semi: 8, lv: 0.92, ney: true },
+        { st: 4.75, dur: 0.74, semi: 7, lv: 0.88 },
+        { st: 5.5, dur: 0.95, semi: 5, lv: 0.90 },
+        { st: 6.5, dur: 1.45, semi: 4, lv: 0.96, grace: 5, ney: true },
+        // Bar 4: Classic Damascene Qafla (G4 -> A4 -> G4 -> F#4 -> Eb4 -> D4 — A3 -> D4/D5!)
+        { st: 8.0, dur: 0.74, semi: 5, lv: 0.92, ney: true },
+        { st: 8.75, dur: 0.74, semi: 7, lv: 0.94 },
+        { st: 9.5, dur: 0.74, semi: 5, lv: 0.90 },
+        { st: 10.25, dur: 0.74, semi: 4, lv: 0.92, ney: true },
+        { st: 11.0, dur: 0.98, semi: 1, lv: 0.96, ney: true },
+        { st: 12.0, dur: 0.98, semi: 0, lv: 1.02, grace: 1, ney: true },
+        { st: 13.0, dur: 0.96, semi: -5, lv: 0.92 },
+        { st: 14.0, dur: Math.max(2.2, (D - (tB + 14 * eB)) / eB), semi: 0, lv: 1.08, octave: true, ney: true },
+      ];
+    for (const n of phraseB) {
+      melody.push({
+        at: tB + n.st * eB,
+        dur: n.dur * eB,
+        semi: n.semi,
+        level: n.lv,
+        graceSemi: n.grace,
+        octave: Boolean(n.octave),
+        tremolo: Boolean(n.tremolo),
+        ney: Boolean(n.ney),
+      });
+    }
+    const finalStep = useLongPhraseB ? 20.0 : 14.0;
+    const tFinal = tB + finalStep * eB;
+    bass.push({ at: tB + (finalStep - 1.0) * eB, dur: eB * 0.95, semi: -17, level: 0.78 });
+    bass.push({ at: tFinal, dur: Math.max(1.3, D - tFinal), semi: -12, level: 1.0 });
+    perc.push({ at: tB + (finalStep - 1.0) * eB, kind: 'tak', level: 0.85 });
+    perc.push({ at: tFinal, kind: 'dum', level: 1.12 });
+    perc.push({ at: tFinal, kind: 'shimmer', level: 0.80, dur: 0.52 });
+    // Warm final Qanun Hijaz-tonic arpeggio shimmering across the optical dissolve into Shot 0
+    qanun.push({ at: tFinal + 0.06, semis: [-12, -5, 0, 4, 7, 12, 16], spacing: 0.052, level: 0.84, dur: 1.55 });
+  }
+
   return {
+    tune: 'oriental',
+    style: 'oriental',
+    variant: isStory ? 'storybook' : 'classic',
     dur: D,
-    bpm: isStory ? 104 : 112,
-    tonic: 62, // D major: warm, harmonious with both studio fanfares and Palm Pals storybook episodes
-    chords: isStory ? [0, 3, 4, 0, 5, 3, 4, 0] : [0, 3, 4, 0],
-    motif: isStory ? [0, 2, 4, 7, 5, 4, 2, 0] : [0, 2, 4, 7, 6, 4, 2, 4],
-    sections,
-    cues,
+    bpm: isStory ? 104 : 108,
+    tonic: 62, // D4 Maqam Hijaz: distinctly Oriental while resolving warmly onto D major for seamless scene dissolves
+    scale: [0, 1, 4, 5, 7, 8, 10],
+    melody,
+    bass,
+    perc,
+    qanun,
   };
 }
 
@@ -213,6 +470,96 @@ function _introWrapTitle(text, maxWidth, font) {
   }
   X.restore();
   return lines;
+}
+
+// Compute unified typography & vertical balance for Title + optional Subtitle (+ optional Eyebrow) inside boxW x boxH.
+function _introLayoutTitleCard(cfg, boxW) {
+  const maxW = boxW - 140;
+  const subMaxW = boxW - 110;
+  const hasTitleText = Boolean(cfg.title && cfg.title.trim());
+  const hasSub = Boolean(cfg.subtitle && cfg.subtitle.trim());
+  const hasEyebrow = Boolean(cfg.eyebrow && cfg.eyebrow.trim());
+
+  let titleSize = hasSub ? (hasEyebrow ? 72 : 80) : (hasEyebrow ? 80 : 86);
+  let titleLines = hasTitleText
+    ? _introWrapTitle(cfg.title, maxW, `700 ${titleSize}px "Luckiest Guy", Impact, sans-serif`)
+    : [];
+  while (titleLines.length > 2 && titleSize > 48) {
+    titleSize -= 5;
+    titleLines = _introWrapTitle(cfg.title, maxW, `700 ${titleSize}px "Luckiest Guy", Impact, sans-serif`);
+  }
+  if (hasSub && titleLines.length >= 2 && titleSize > 70) {
+    titleSize = 70;
+    titleLines = _introWrapTitle(cfg.title, maxW, `700 ${titleSize}px "Luckiest Guy", Impact, sans-serif`);
+  }
+  if (titleLines.length) {
+    X.save();
+    X.font = `700 ${titleSize}px "Luckiest Guy", Impact, sans-serif`;
+    for (const ln of titleLines) {
+      const w = X.measureText(ln).width;
+      if (w > maxW) {
+        titleSize = Math.max(44, Math.floor(titleSize * (maxW / w)));
+        X.font = `700 ${titleSize}px "Luckiest Guy", Impact, sans-serif`;
+      }
+    }
+    X.restore();
+  }
+
+  let subSize = titleLines.length >= 2 ? 44 : 52;
+  let subLines = hasSub
+    ? _introWrapTitle(cfg.subtitle, subMaxW, `600 ${subSize}px Fredoka, "Arial Rounded MT Bold", sans-serif`)
+    : [];
+  while (subLines.length > 2 && subSize > 28) {
+    subSize -= 3;
+    subLines = _introWrapTitle(cfg.subtitle, subMaxW, `600 ${subSize}px Fredoka, "Arial Rounded MT Bold", sans-serif`);
+  }
+  if (subLines.length >= 2 && subSize > (titleLines.length >= 2 ? 40 : 46)) {
+    subSize = titleLines.length >= 2 ? 40 : 46;
+    subLines = _introWrapTitle(cfg.subtitle, subMaxW, `600 ${subSize}px Fredoka, "Arial Rounded MT Bold", sans-serif`);
+  }
+  if (subLines.length) {
+    X.save();
+    X.font = `600 ${subSize}px Fredoka, "Arial Rounded MT Bold", sans-serif`;
+    for (const ln of subLines) {
+      const w = X.measureText(ln).width;
+      if (w > subMaxW) {
+        subSize = Math.max(24, Math.floor(subSize * (subMaxW / w)));
+        X.font = `600 ${subSize}px Fredoka, "Arial Rounded MT Bold", sans-serif`;
+      }
+    }
+    X.restore();
+  }
+
+  const titleLineH = titleSize * 1.14;
+  const subLineH = subSize * 1.24;
+  const titleBlockH = titleLines.length ? (titleSize * 0.84 + (titleLines.length - 1) * titleLineH) : 0;
+  const subBlockH = subLines.length ? (subSize * 0.86 + (subLines.length - 1) * subLineH) : 0;
+
+  let titleCenterY = 0, ruleY = 140, subCenterY = 0, eyebrowY = -126;
+  if (hasSub && titleLines.length) {
+    const gapAbove = titleLines.length >= 2 ? 26 : 36;
+    const gapBelow = (titleLines.length >= 2 || subLines.length >= 2) ? 28 : 38;
+    const totalH = titleBlockH + gapAbove + gapBelow + subBlockH;
+    const topY = -totalH / 2 + (hasEyebrow ? 22 : 0);
+    titleCenterY = topY + titleBlockH / 2;
+    ruleY = topY + titleBlockH + gapAbove;
+    subCenterY = ruleY + gapBelow + subBlockH / 2;
+    eyebrowY = topY - 32;
+  } else if (titleLines.length) {
+    titleCenterY = hasEyebrow ? 10 : -16;
+    ruleY = Math.min(146, titleCenterY + titleBlockH / 2 + 48);
+    eyebrowY = -124;
+  } else if (hasSub) {
+    subCenterY = -10;
+    ruleY = Math.min(130, subCenterY + subBlockH / 2 + 42);
+  }
+
+  return {
+    hasEyebrow, hasSub,
+    titleSize, titleLines, titleLineH, titleCenterY,
+    subSize, subLines, subLineH, subCenterY,
+    ruleY, eyebrowY,
+  };
 }
 
 function _introSparkle(x, y, r, rot = 0, alpha = 1, col = '#FFF8D6', ink = PAL.ink) {
@@ -488,15 +835,15 @@ function _introDrawTitleCard(lt, cfg, tm) {
     }
   }, 'intro_title_frame');
 
-  const hasSub = Boolean(cfg.subtitle);
-  if (hasSub) {
+  const lay = _introLayoutTitleCard(cfg, boxW);
+  if (lay.hasEyebrow) {
     X.save();
-    X.globalAlpha *= ease(seg(age, 0.14, 0.45));
-    X.font = '700 30px Fredoka, sans-serif';
+    X.globalAlpha *= ease(seg(age, 0.12, 0.42));
+    X.font = '700 26px Fredoka, sans-serif';
     X.textAlign = 'center';
     X.textBaseline = 'middle';
-    _introTrackedText(cfg.subtitle.toUpperCase(), 0, -118, 5, (ch, gx, gy) => {
-      X.lineWidth = 6; X.strokeStyle = PAL.ink; X.lineJoin = 'round';
+    _introTrackedText(cfg.eyebrow.toUpperCase(), 0, lay.eyebrowY, 4.5, (ch, gx, gy) => {
+      X.lineWidth = 5.5; X.strokeStyle = PAL.ink; X.lineJoin = 'round';
       X.strokeText(ch, gx, gy);
       X.fillStyle = '#F7D57A';
       X.fillText(ch, gx, gy);
@@ -504,45 +851,55 @@ function _introDrawTitleCard(lt, cfg, tm) {
     X.restore();
   }
 
-  const maxW = boxW - 140;
-  let fontSize = 86;
-  let lines = _introWrapTitle(cfg.title, maxW, `700 ${fontSize}px "Luckiest Guy", Impact, sans-serif`);
-  while (lines.length > 2 && fontSize > 52) {
-    fontSize -= 6;
-    lines = _introWrapTitle(cfg.title, maxW, `700 ${fontSize}px "Luckiest Guy", Impact, sans-serif`);
-  }
-  X.font = `700 ${fontSize}px "Luckiest Guy", Impact, sans-serif`;
-  for (const ln of lines) {
-    const w = X.measureText(ln).width;
-    if (w > maxW) {
-      fontSize = Math.max(46, Math.floor(fontSize * (maxW / w)));
-      X.font = `700 ${fontSize}px "Luckiest Guy", Impact, sans-serif`;
+  if (lay.titleLines.length) {
+    const titlePop = spring(lt, tStart + 0.10, { freq: 2.5, damp: 0.5 });
+    X.save();
+    const ts = lerp(0.84, 1, titlePop);
+    X.translate(0, lay.titleCenterY);
+    X.scale(ts, ts);
+    X.font = `700 ${lay.titleSize}px "Luckiest Guy", Impact, sans-serif`;
+    X.textAlign = 'center';
+    X.textBaseline = 'middle';
+    X.lineJoin = 'round';
+    for (let i = 0; i < lay.titleLines.length; i++) {
+      const ly = (i - (lay.titleLines.length - 1) / 2) * lay.titleLineH;
+      X.fillStyle = '#240E1A';
+      for (let d = 7; d >= 1; d--) X.fillText(lay.titleLines[i], d * 0.6, ly + d * 1.05);
+      X.lineWidth = 12; X.strokeStyle = PAL.ink; X.strokeText(lay.titleLines[i], 0, ly);
+      X.fillStyle = linGrad(0, ly - lay.titleSize * 0.5, 0, ly + lay.titleSize * 0.45, [[0, '#FFFDF0'], [0.48, '#FFE588'], [1, '#E2A93B']]);
+      X.fillText(lay.titleLines[i], 0, ly);
     }
+    X.restore();
   }
 
-  const lineH = fontSize * 1.18, centerY = hasSub ? 10 : -4;
-  const titlePop = spring(lt, tStart + 0.12, { freq: 2.5, damp: 0.5 });
-  X.save();
-  const ts = lerp(0.84, 1, titlePop);
-  X.scale(ts, ts);
-  X.textAlign = 'center';
-  X.textBaseline = 'middle';
-  X.lineJoin = 'round';
-  for (let i = 0; i < lines.length; i++) {
-    const ly = centerY + (i - (lines.length - 1) / 2) * lineH;
-    X.fillStyle = '#240E1A';
-    for (let d = 7; d >= 1; d--) X.fillText(lines[i], d * 0.6, ly + d * 1.05);
-    X.lineWidth = 12; X.strokeStyle = PAL.ink; X.strokeText(lines[i], 0, ly);
-    X.fillStyle = linGrad(0, ly - fontSize * 0.5, 0, ly + fontSize * 0.45, [[0, '#FFFDF0'], [0.48, '#FFE588'], [1, '#E2A93B']]);
-    X.fillText(lines[i], 0, ly);
-  }
-  X.restore();
-
-  const ruleK = ease(seg(age, 0.25, 0.72));
+  const ruleK = ease(seg(age, 0.22, 0.66));
   if (ruleK > 0.01) {
-    const ry = 142, half = 260 * ruleK;
+    const ry = lay.ruleY, half = (lay.hasSub ? 290 : 260) * ruleK;
     taperStroke([[-half, ry], [0, ry], [half, ry]], { w0: 1.5, wMid: 6, w1: 1.5, fill: '#F7D57A', stroke: PAL.ink, outlinePx: 1.6 });
     shape([[0, ry - 9], [10, ry], [0, ry + 9], [-10, ry]], { fill: '#FFF6D0', stroke: PAL.ink, lwPx: 2.2 });
+  }
+
+  if (lay.subLines.length) {
+    const subIn = easeOut(seg(age, 0.28, 0.72));
+    if (subIn > 0.01) {
+      X.save();
+      X.globalAlpha *= clamp(ease(seg(age, 0.28, 0.64)));
+      X.translate(0, lay.subCenterY + (1 - subIn) * 14);
+      X.font = `600 ${lay.subSize}px Fredoka, "Arial Rounded MT Bold", sans-serif`;
+      X.textAlign = 'center';
+      X.textBaseline = 'middle';
+      X.lineJoin = 'round';
+      for (let i = 0; i < lay.subLines.length; i++) {
+        const sy = (i - (lay.subLines.length - 1) / 2) * lay.subLineH;
+        X.fillStyle = '#1E0B16';
+        X.fillText(lay.subLines[i], 2.5, sy + 4.2);
+        X.lineWidth = Math.max(6.5, lay.subSize * 0.16); X.strokeStyle = PAL.ink;
+        X.strokeText(lay.subLines[i], 0, sy);
+        X.fillStyle = linGrad(0, sy - lay.subSize * 0.48, 0, sy + lay.subSize * 0.48, [[0, '#FFFDF2'], [0.6, '#FFE8A3'], [1, '#EBB852']]);
+        X.fillText(lay.subLines[i], 0, sy);
+      }
+      X.restore();
+    }
   }
 
   const tg1 = seg(lt, tm.cardGlintA, tm.cardGlintB);
@@ -1083,14 +1440,14 @@ function _sbDrawTitleCard(lt, cfg, tm) {
     }
   }, 'sb_title_frame');
 
-  const hasSub = Boolean(cfg.subtitle);
-  if (hasSub) {
+  const lay = _introLayoutTitleCard(cfg, boxW);
+  if (lay.hasEyebrow) {
     X.save();
-    X.globalAlpha *= ease(seg(age, 0.14, 0.45));
-    X.font = '700 30px Fredoka, sans-serif';
+    X.globalAlpha *= ease(seg(age, 0.12, 0.42));
+    X.font = '700 26px Fredoka, sans-serif';
     X.textAlign = 'center'; X.textBaseline = 'middle';
-    _introTrackedText(cfg.subtitle.toUpperCase(), 0, -118, 5, (ch, gx, gy) => {
-      X.lineWidth = 6; X.strokeStyle = SB_PAL.ink; X.lineJoin = 'round';
+    _introTrackedText(cfg.eyebrow.toUpperCase(), 0, lay.eyebrowY, 4.5, (ch, gx, gy) => {
+      X.lineWidth = 5.5; X.strokeStyle = SB_PAL.ink; X.lineJoin = 'round';
       X.strokeText(ch, gx, gy);
       X.fillStyle = SB_PAL.ochreLt;
       X.fillText(ch, gx, gy);
@@ -1098,45 +1455,53 @@ function _sbDrawTitleCard(lt, cfg, tm) {
     X.restore();
   }
 
-  const maxW = boxW - 140;
-  let fontSize = 86;
-  let lines = _introWrapTitle(cfg.title, maxW, `700 ${fontSize}px "Luckiest Guy", Impact, sans-serif`);
-  while (lines.length > 2 && fontSize > 52) {
-    fontSize -= 6;
-    lines = _introWrapTitle(cfg.title, maxW, `700 ${fontSize}px "Luckiest Guy", Impact, sans-serif`);
-  }
-  X.font = `700 ${fontSize}px "Luckiest Guy", Impact, sans-serif`;
-  for (const ln of lines) {
-    const w = X.measureText(ln).width;
-    if (w > maxW) {
-      fontSize = Math.max(46, Math.floor(fontSize * (maxW / w)));
-      X.font = `700 ${fontSize}px "Luckiest Guy", Impact, sans-serif`;
+  if (lay.titleLines.length) {
+    const titlePop = spring(lt, tStart + 0.10, { freq: 2.5, damp: 0.5 });
+    X.save();
+    const ts = lerp(0.84, 1, titlePop);
+    X.translate(0, lay.titleCenterY);
+    X.scale(ts, ts);
+    X.font = `700 ${lay.titleSize}px "Luckiest Guy", Impact, sans-serif`;
+    X.textAlign = 'center'; X.textBaseline = 'middle'; X.lineJoin = 'round';
+    for (let i = 0; i < lay.titleLines.length; i++) {
+      const ly = (i - (lay.titleLines.length - 1) / 2) * lay.titleLineH;
+      X.fillStyle = '#321626';
+      for (let d = 6; d >= 1; d--) X.fillText(lay.titleLines[i], d * 0.6, ly + d * 1.0);
+      X.lineWidth = 12; X.strokeStyle = SB_PAL.ink; X.strokeText(lay.titleLines[i], 0, ly);
+      X.fillStyle = linGrad(0, ly - lay.titleSize * 0.5, 0, ly + lay.titleSize * 0.45, [[0, SB_PAL.cream], [0.5, SB_PAL.ochreLt], [1, SB_PAL.ochreMid]]);
+      X.fillText(lay.titleLines[i], 0, ly);
     }
+    X.restore();
   }
 
-  const lineH = fontSize * 1.18, centerY = hasSub ? 10 : -4;
-  const titlePop = spring(lt, tStart + 0.12, { freq: 2.5, damp: 0.5 });
-  X.save();
-  const ts = lerp(0.84, 1, titlePop);
-  X.scale(ts, ts);
-  X.textAlign = 'center'; X.textBaseline = 'middle'; X.lineJoin = 'round';
-  for (let i = 0; i < lines.length; i++) {
-    const ly = centerY + (i - (lines.length - 1) / 2) * lineH;
-    X.fillStyle = '#321626';
-    for (let d = 6; d >= 1; d--) X.fillText(lines[i], d * 0.6, ly + d * 1.0);
-    X.lineWidth = 12; X.strokeStyle = SB_PAL.ink; X.strokeText(lines[i], 0, ly);
-    X.fillStyle = linGrad(0, ly - fontSize * 0.5, 0, ly + fontSize * 0.45, [[0, SB_PAL.cream], [0.5, SB_PAL.ochreLt], [1, SB_PAL.ochreMid]]);
-    X.fillText(lines[i], 0, ly);
-  }
-  X.restore();
-
-  const ruleK = ease(seg(age, 0.25, 0.72));
+  const ruleK = ease(seg(age, 0.22, 0.66));
   if (ruleK > 0.01) {
-    const ry = 142, half = 260 * ruleK;
+    const ry = lay.ruleY, half = (lay.hasSub ? 290 : 260) * ruleK;
     withBoil(0.75, () => {
       taperStroke([[-half, ry], [0, ry], [half, ry]], { w0: 1.5, wMid: 6, w1: 1.5, fill: SB_PAL.ochreLt, stroke: SB_PAL.ink, outlinePx: 1.7 });
       _sbGouacheShape([[0, ry - 9], [10, ry], [0, ry + 9], [-10, ry]], { fill: SB_PAL.cream, stroke: SB_PAL.ink, lwPx: 2.3, hatch: false });
     }, 'sb_card_rule');
+  }
+
+  if (lay.subLines.length) {
+    const subIn = easeOut(seg(age, 0.28, 0.72));
+    if (subIn > 0.01) {
+      X.save();
+      X.globalAlpha *= clamp(ease(seg(age, 0.28, 0.64)));
+      X.translate(0, lay.subCenterY + (1 - subIn) * 14);
+      X.font = `600 ${lay.subSize}px Fredoka, "Arial Rounded MT Bold", sans-serif`;
+      X.textAlign = 'center'; X.textBaseline = 'middle'; X.lineJoin = 'round';
+      for (let i = 0; i < lay.subLines.length; i++) {
+        const sy = (i - (lay.subLines.length - 1) / 2) * lay.subLineH;
+        X.fillStyle = '#2B1220';
+        X.fillText(lay.subLines[i], 2.5, sy + 3.8);
+        X.lineWidth = Math.max(6.5, lay.subSize * 0.16); X.strokeStyle = SB_PAL.ink;
+        X.strokeText(lay.subLines[i], 0, sy);
+        X.fillStyle = linGrad(0, sy - lay.subSize * 0.48, 0, sy + lay.subSize * 0.48, [[0, SB_PAL.cream], [0.65, SB_PAL.ochreLt], [1, SB_PAL.ochreMid]]);
+        X.fillText(lay.subLines[i], 0, sy);
+      }
+      X.restore();
+    }
   }
 
   const tg1 = seg(lt, tm.cardGlintA, tm.cardGlintB);
@@ -1322,7 +1687,7 @@ function _paintIntroByStyle(lt, D, cfg, tm, hasTitle, extraZoom = 0) {
 function drawStudioIntro(t, lt, dur, opt = {}, nextShotFn = null, nextShotDur = 10) {
   const cfg = normalizeStudioIntro(opt === true ? {} : { ...opt, dur }) || { ...STUDIO_INTRO_DEFAULTS, dur: dur || STUDIO_INTRO_DEFAULTS.durCrest, showTitle: false, irisIn: true, irisOut: true };
   const D = dur || cfg.dur;
-  const hasTitle = cfg.showTitle && Boolean(cfg.title);
+  const hasTitle = cfg.showTitle && Boolean(cfg.title || cfg.subtitle);
   const tm = _introTiming(cfg, D);
   const isStory = cfg.style === 'storybook';
 

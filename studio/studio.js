@@ -74,14 +74,19 @@
   let introQuery = q.has('intro') ? parseIntroParam(q.get('intro')) : undefined;
   let introTitleQuery = q.has('title') ? q.get('title') : undefined;
   let introSubtitleQuery = q.has('subtitle') ? q.get('subtitle') : undefined;
+  let introTuneQuery = q.has('introTune') ? q.get('introTune') : (q.has('tune') ? q.get('tune') : undefined);
   let introDurQuery = q.has('introDur') && Number.isFinite(+q.get('introDur')) ? +q.get('introDur') : undefined;
   const applyIntroOverride = sc => {
     if (!sc) return sc;
     if (sc.isIntroScene) {
-      if ((introTitleQuery !== undefined || introSubtitleQuery !== undefined || introDurQuery !== undefined) && typeof configureStandaloneIntro === 'function') {
+      if ((introTitleQuery !== undefined || introSubtitleQuery !== undefined || introTuneQuery !== undefined || introDurQuery !== undefined) && typeof configureStandaloneIntro === 'function') {
         const patch = {};
-        if (introTitleQuery !== undefined) { patch.title = introTitleQuery; patch.showTitle = Boolean(introTitleQuery.trim()); }
+        if (introTitleQuery !== undefined) patch.title = introTitleQuery;
         if (introSubtitleQuery !== undefined) patch.subtitle = introSubtitleQuery;
+        if (introTitleQuery !== undefined || introSubtitleQuery !== undefined) {
+          patch.showTitle = Boolean((introTitleQuery || '').trim() || (introSubtitleQuery || '').trim());
+        }
+        if (introTuneQuery !== undefined) patch.tune = introTuneQuery;
         if (introDurQuery !== undefined) patch.dur = introDurQuery;
         configureStandaloneIntro(sc, patch);
       }
@@ -91,15 +96,19 @@
     if (introQuery !== undefined) {
       if (!introQuery) return applySceneIntro(sc, false);
       const o = typeof introQuery === 'object' ? { ...introQuery } : {};
-      if (introTitleQuery !== undefined) { o.title = introTitleQuery; o.showTitle = Boolean(introTitleQuery.trim()); }
+      if (introTitleQuery !== undefined) o.title = introTitleQuery;
       if (introSubtitleQuery !== undefined) o.subtitle = introSubtitleQuery;
+      if ((introTitleQuery && introTitleQuery.trim()) || (introSubtitleQuery && introSubtitleQuery.trim())) o.showTitle = true;
+      if (introTuneQuery !== undefined) o.tune = introTuneQuery;
       if (introDurQuery !== undefined) o.dur = introDurQuery;
       return applySceneIntro(sc, o);
     }
-    if ((introTitleQuery !== undefined || introSubtitleQuery !== undefined || introDurQuery !== undefined) && sc.introConfig) {
-      const o = { ...sc.introConfig };
-      if (introTitleQuery !== undefined) { o.title = introTitleQuery; o.showTitle = Boolean(introTitleQuery.trim()); }
+    if (introTitleQuery !== undefined || introSubtitleQuery !== undefined || introTuneQuery !== undefined || introDurQuery !== undefined) {
+      const o = sc.introConfig ? { ...sc.introConfig } : { showTitle: Boolean(introTitleQuery || introSubtitleQuery) };
+      if (introTitleQuery !== undefined) o.title = introTitleQuery;
       if (introSubtitleQuery !== undefined) o.subtitle = introSubtitleQuery;
+      if ((introTitleQuery && introTitleQuery.trim()) || (introSubtitleQuery && introSubtitleQuery.trim())) o.showTitle = true;
+      if (introTuneQuery !== undefined) o.tune = introTuneQuery;
       if (introDurQuery !== undefined) o.dur = introDurQuery;
       return applySceneIntro(sc, o);
     }
@@ -759,10 +768,19 @@
       : (sc.introConfig.style === 'storybook'
         ? (sc.introConfig.showTitle ? 'storybook-title' : 'storybook')
         : (sc.introConfig.showTitle ? 'title' : 'crest'));
+    const introTunes = typeof STUDIO_INTRO_TUNES !== 'undefined' ? STUDIO_INTRO_TUNES : [{ id: 'oriental', label: 'Oriental (Hijaz)' }];
+    const activeTune = sc.introConfig?.tune || 'oriental';
+    const introTuneHtml = (sc.isIntroScene || introVal !== 'off')
+      ? `<label class="ck" title="Choose the musical tune for the studio intro">tune <select id="bumper-tune">${introTunes.map(tn => `<option value="${esc(tn.id)}"${activeTune === tn.id ? ' selected' : ''}>${esc(tn.label)}</option>`).join('')}</select></label>`
+      : '';
+    const showIntroTextInputs = sc.isIntroScene || Boolean(sc.introConfig?.showTitle);
+    const introTextInputsHtml = showIntroTextInputs
+      ? `<label class="ck" title="${sc.isIntroScene ? "Optional episode title shown after 'proudly presents'" : 'Episode title shown on the studio bumper card'}">title <input type="text" id="bumper-title" placeholder="${sc.isIntroScene ? 'Optional title…' : 'Episode title…'}" value="${esc(sc.introConfig?.title || '')}" style="width:165px"></label>` +
+        `<label class="ck" title="Optional subtitle shown below the title">subtitle <input type="text" id="bumper-subtitle" placeholder="Optional subtitle…" value="${esc(sc.introConfig?.subtitle || '')}" style="width:195px"></label>`
+      : '';
     const introToggleHtml = sc.isIntroScene
-      ? `<label class="ck" title="Optional episode title shown after 'proudly presents'">title <input type="text" id="bumper-title" placeholder="Optional title…" value="${esc(sc.introConfig?.title || '')}" style="width:165px"></label>` +
-        `<label class="ck" title="Optional eyebrow subtitle above the title">subtitle <input type="text" id="bumper-subtitle" placeholder="Optional subtitle…" value="${esc(sc.introConfig?.subtitle || '')}" style="width:140px"></label>`
-      : `<label class="ck" title="Prepend the Safadi Animation Studio intro to this scene">intro <select id="scene-intro"><option value="off"${introVal === 'off' ? ' selected' : ''}>Off</option><option value="crest"${introVal === 'crest' ? ' selected' : ''}>Classic crest</option><option value="title"${introVal === 'title' ? ' selected' : ''}>Classic + title</option><option value="storybook"${introVal === 'storybook' ? ' selected' : ''}>Storybook</option><option value="storybook-title"${introVal === 'storybook-title' ? ' selected' : ''}>Storybook + title</option></select></label>`;
+      ? `${introTuneHtml}${introTextInputsHtml}`
+      : `<label class="ck" title="Prepend the Safadi Animation Studio intro to this scene">intro <select id="scene-intro"><option value="off"${introVal === 'off' ? ' selected' : ''}>Off</option><option value="crest"${introVal === 'crest' ? ' selected' : ''}>Classic crest</option><option value="title"${introVal === 'title' ? ' selected' : ''}>Classic + title</option><option value="storybook"${introVal === 'storybook' ? ' selected' : ''}>Storybook</option><option value="storybook-title"${introVal === 'storybook-title' ? ' selected' : ''}>Storybook + title</option></select></label>${introTuneHtml}${introTextInputsHtml}`;
     $('#panel').innerHTML = `
       <div class="head"><div class="txt"><h2>${esc(META('scene', sc.id).title)}</h2><div class="muted">${esc(META('scene', sc.id).logline || '')}</div>
         <div class="muted mono">${sc.dir || sc.id} · ${sc.duration} s · ${fps} fps · ${N} frames · ${sc.shots.length} shots · ${inMovie ? 'movie #' + (REGISTRY.movie.indexOf(sc.id) + 1) : 'not in movie'} · audio: <span id="aud">none</span></div>
@@ -792,24 +810,78 @@
         pause();
         introQuery = undefined;
         const v = e.target.value;
-        applySceneIntro(sc, v === 'off' ? false : v);
+        if (v === 'off') {
+          applySceneIntro(sc, false);
+        } else {
+          const isStory = v === 'storybook' || v === 'storybook-title';
+          const wantTitle = v === 'title' || v === 'storybook-title';
+          const saved = sc._customIntroText || {};
+          const nextOpt = { style: isStory ? 'storybook' : 'classic', showTitle: wantTitle };
+          if (sc._customIntroTune !== undefined) nextOpt.tune = sc._customIntroTune;
+          else if (sc.introConfig?.tune) nextOpt.tune = sc.introConfig.tune;
+          if (wantTitle) {
+            if (saved.title !== undefined) nextOpt.title = saved.title;
+            if (saved.subtitle !== undefined) nextOpt.subtitle = saved.subtitle;
+          }
+          applySceneIntro(sc, nextOpt);
+        }
         S.t = 0; S.dirty = true;
         refreshSubs();
         scenePanel(sc);
       };
     }
-    const bTitle = $('#bumper-title'), bSub = $('#bumper-subtitle');
-    if (bTitle && bSub && typeof configureStandaloneIntro === 'function') {
-      const updateBumper = () => {
+    const bTune = $('#bumper-tune');
+    if (bTune) {
+      bTune.onchange = e => {
         pause();
-        introTitleQuery = undefined; introSubtitleQuery = undefined;
-        const title = bTitle.value.trim(), subtitle = bSub.value.trim();
-        configureStandaloneIntro(sc, { title, subtitle, showTitle: Boolean(title) });
-        S.dirty = true;
-        setupAudio(sc);
+        introTuneQuery = undefined;
+        const tune = e.target.value;
+        if (sc.isIntroScene && typeof configureStandaloneIntro === 'function') {
+          configureStandaloneIntro(sc, { ...(sc.introConfig || {}), tune });
+          S.dirty = true;
+          setupAudio(sc);
+        } else if (!sc.isIntroScene && typeof applySceneIntro === 'function' && sc.introConfig) {
+          sc._customIntroTune = tune;
+          applySceneIntro(sc, { ...sc.introConfig, tune });
+          S.dirty = true;
+          setupAudio(sc);
+        }
       };
-      bTitle.onchange = updateBumper;
-      bSub.onchange = updateBumper;
+    }
+    const bTitle = $('#bumper-title'), bSub = $('#bumper-subtitle');
+    if (bTitle && bSub) {
+      if (sc.isIntroScene && typeof configureStandaloneIntro === 'function') {
+        let prevHadTitle = Boolean(sc.introConfig?.showTitle);
+        const updateStandalone = refreshAudioNow => {
+          introTitleQuery = undefined; introSubtitleQuery = undefined;
+          const title = bTitle.value.trim(), subtitle = bSub.value.trim();
+          const showTitle = Boolean(title || subtitle);
+          configureStandaloneIntro(sc, { title, subtitle, showTitle, tune: sc.introConfig?.tune });
+          S.dirty = true;
+          if (refreshAudioNow || showTitle !== prevHadTitle) {
+            prevHadTitle = showTitle;
+            setupAudio(sc);
+          }
+        };
+        bTitle.oninput = () => updateStandalone(false);
+        bSub.oninput = () => updateStandalone(false);
+        bTitle.onchange = () => updateStandalone(true);
+        bSub.onchange = () => updateStandalone(true);
+      } else if (!sc.isIntroScene && typeof applySceneIntro === 'function') {
+        const updateSceneBumperText = () => {
+          introTitleQuery = undefined; introSubtitleQuery = undefined;
+          const rawTitle = bTitle.value.trim(), subtitle = bSub.value.trim();
+          const fallbackTitle = sc._base?.intro?.title || sc.title || META('scene', sc.id).title || '';
+          const title = rawTitle || (subtitle ? '' : fallbackTitle);
+          sc._customIntroText = { title: rawTitle || fallbackTitle, subtitle };
+          applySceneIntro(sc, { ...(sc.introConfig || {}), title, subtitle, showTitle: true });
+          S.dirty = true;
+        };
+        bTitle.oninput = updateSceneBumperText;
+        bSub.oninput = updateSceneBumperText;
+        bTitle.onchange = updateSceneBumperText;
+        bSub.onchange = updateSceneBumperText;
+      }
     }
     $('#exp-scene').onclick = () => runExport([sc.id], `${sc.id}.mp4`);
     $('#exp-js-silent').onclick = () => runJavaScriptExport(sc.id, false);
@@ -821,10 +893,16 @@
       if (sc.isIntroScene && sc.introConfig) {
         if (sc.introConfig.title) params.title = sc.introConfig.title;
         if (sc.introConfig.subtitle) params.subtitle = sc.introConfig.subtitle;
+        if (sc.introConfig.tune && sc.introConfig.tune !== 'oriental') params.introTune = sc.introConfig.tune;
       } else if (sc.introConfig) {
         params.intro = sc.introConfig.style === 'storybook'
           ? (sc.introConfig.showTitle ? 'storybook-title' : 'storybook')
           : (sc.introConfig.showTitle ? 'title' : '1');
+        if (sc.introConfig.tune && sc.introConfig.tune !== 'oriental') params.introTune = sc.introConfig.tune;
+        if (sc.introConfig.showTitle) {
+          if (sc.introConfig.title) params.title = sc.introConfig.title;
+          if (sc.introConfig.subtitle !== undefined) params.subtitle = sc.introConfig.subtitle;
+        }
       }
       url.search = new URLSearchParams(params).toString();
       try { await navigator.clipboard.writeText(url.href); status('Play link copied', 'ok'); }

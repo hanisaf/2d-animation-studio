@@ -14,7 +14,7 @@
 //
 // Options: --chrome=<path> (or $CHROME) · --fps=<n> overrides the scene fps · --bitrate=<bps> (WebCodecs, default 14000000) ·
 //          --encoder=webcodecs|ffmpeg (default webcodecs with automatic piped-ffmpeg fallback) · --crf=<n> / --preset=<name> (ffmpeg encoder) ·
-//          --no-m2 / --no-m3 disables M2/M3 visual FX · --with-intro[=title|storybook|storybook-title] / --no-intro · --intro-title=… --intro-subtitle=… --intro-dur=… · FFMPEG=<path>.
+//          --no-m2 / --no-m3 disables M2/M3 visual FX · --with-intro[=title|storybook|storybook-title] / --no-intro · --intro-title=… --intro-subtitle=… --intro-tune=… --intro-dur=… · FFMPEG=<path>.
 import puppeteer from 'puppeteer-core';
 import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
@@ -169,6 +169,7 @@ async function openPage(sceneId, tag = '') {
     introVal ? `&intro=${encodeURIComponent(introVal)}` : '',
     args['intro-title'] ? `&title=${encodeURIComponent(String(args['intro-title']))}` : '',
     args['intro-subtitle'] ? `&subtitle=${encodeURIComponent(String(args['intro-subtitle']))}` : '',
+    args['intro-tune'] ? `&introTune=${encodeURIComponent(String(args['intro-tune']))}` : '',
     args['intro-dur'] ? `&introDur=${encodeURIComponent(String(args['intro-dur']))}` : '',
   ].join('');
   await page.goto(`${baseUrl}/studio.html?render&scene=${sceneId}${fxQ}`, { waitUntil: 'networkidle0', timeout: 60000 });

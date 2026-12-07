@@ -1,8 +1,8 @@
-// scenes/studio_bumpers/studio_intro_storybook/scene.js: standalone 10-second Hand-Painted Storybook bumper.
+// scenes/studio_bumpers/studio_intro_storybook/scene.js: standalone 12-second Hand-Painted Storybook bumper.
 // Powered by engine/intro.js (`style: 'storybook'`): cold-press watercolor paper, botanical sage wreath,
-// open storybook emblem, optional parchment title card, and automatic optical cross-dissolve in Movie Composer.
+// selectable intro tunes, optional parchment title & subtitle card, and automatic optical cross-dissolve in Movie Composer.
 (() => {
-  const baseOpt = { style: 'storybook', standalone: true, dur: 10 };
+  const baseOpt = { style: 'storybook', standalone: true, dur: 12 };
   const cfg = normalizeStudioIntro(baseOpt);
 
   const sc = scene({

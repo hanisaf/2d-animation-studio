@@ -4,7 +4,7 @@ const SCENE_AUDIO_CACHE = new Map();
 
 function synthesizeSceneAudio(sc, sampleRate = 48000) {
   if (!sc.music && !sc.dialogue?.length && !sc.introMusic) return Promise.resolve(null);
-  const introKey = sc.introConfig ? `:intro=${sc.introConfig.style}:${sc.introConfig.dur}:${sc.introConfig.showTitle ? 't' : 'c'}` : '';
+  const introKey = sc.introConfig ? `:intro=${sc.introConfig.style}:${sc.introConfig.tune || 'oriental'}:${sc.introConfig.dur}:${sc.introConfig.showTitle ? 't' : 'c'}` : '';
   const key = `${sc.id}:${sampleRate}:${sc.duration}${introKey}`;
   if (!SCENE_AUDIO_CACHE.has(key)) SCENE_AUDIO_CACHE.set(key, buildSceneAudio(sc, sampleRate).catch(e => { SCENE_AUDIO_CACHE.delete(key); throw e; }));
   return SCENE_AUDIO_CACHE.get(key);
@@ -88,104 +88,357 @@ async function buildSceneAudioChunk(sc, sampleRate, musicOffset = 0) {
 
   if (sc.music) {
     const score = sc.music;
-    const scale = [0, 2, 4, 5, 7, 9, 11], tonic = score.tonic ?? 60;
-    const frequency = degree => {
-      const octave = Math.floor(degree / 7), step = ((degree % 7) + 7) % 7;
-      return 440 * 2 ** ((tonic + scale[step] + octave * 12 - 69) / 12);
-    };
-    function tone(at, dur, freq, level, wave = 'sine', pan = 0, brightness = 1) {
-      if (at < 0 || at >= sc.duration || dur <= 0) return;
-      const osc = ctx.createOscillator(), env = ctx.createGain(), filter = ctx.createBiquadFilter(), stereo = ctx.createStereoPanner();
-      osc.type = wave; osc.frequency.setValueAtTime(freq, at);
-      filter.type = 'lowpass'; filter.frequency.value = Math.min(9000, Math.max(250, freq * brightness));
-      stereo.pan.value = pan;
-      const end = Math.min(sc.duration, at + dur), peak = Math.min(end, at + .018);
-      env.gain.setValueAtTime(.0001, at);
-      env.gain.linearRampToValueAtTime(Math.max(.0002, level), peak);
-      env.gain.exponentialRampToValueAtTime(.0001, end);
-      osc.connect(filter).connect(env).connect(stereo).connect(musicBus);
-      osc.start(at); osc.stop(end);
-    }
-    function bell(at, degree, level = .08, dur = .55) {
-      const f = frequency(degree);
-      tone(at, dur, f, level, 'sine', -.18, 8);
-      tone(at, dur * .55, f * 2.01, level * .25, 'sine', .22, 8);
-    }
-    function thump(at, level = .1) {
-      if (at < 0 || at >= sc.duration) return;
-      const osc = ctx.createOscillator(), env = ctx.createGain(), end = Math.min(sc.duration, at + .22);
-      osc.type = 'sine'; osc.frequency.setValueAtTime(180, at); osc.frequency.exponentialRampToValueAtTime(68, end);
-      env.gain.setValueAtTime(.0001, at); env.gain.linearRampToValueAtTime(level, Math.min(end, at + .008)); env.gain.exponentialRampToValueAtTime(.0001, end);
-      osc.connect(env).connect(musicBus); osc.start(at); osc.stop(end);
-    }
-
-    const beat = 60 / (score.bpm || 100), motif = score.motif || [0, 2, 4, 2, 5, 4, 2, 1], chords = score.chords || [0, 3, 4, 0];
-    const sections = [...(score.sections || [{ at: 0, energy: .5 }])].sort((a, b) => a.at - b.at);
-    const sectionAt = t => { let current = sections[0]; for (const section of sections) { if (section.at > t) break; current = section; } return current; };
-    for (let step = Math.ceil(musicOffset * 2 / beat); step * beat / 2 - musicOffset < sc.duration; step++) {
-      const at = step * beat / 2 - musicOffset, section = sectionAt(at), energy = section.energy ?? .5;
-      if (energy <= 0) continue;
-      const bar = Math.floor(step / 8), chord = chords[bar % chords.length], halfBeat = step % 2;
-      if (!halfBeat) {
-        const pulse = (step / 2) % 4;
-        if (pulse === 0 || pulse === 2) tone(at, beat * .75, frequency(chord - 14), .14 * energy, 'triangle', -.08, 5);
-        if (pulse === 1 || pulse === 3) for (const degree of [chord, chord + 2, chord + 4]) tone(at, beat * .46, frequency(degree - 7), .035 * energy, 'triangle', .12, 3);
-        if (energy >= .55 && pulse === 0) thump(at, .045 * energy);
+    let noise = null;                                                     // the shared noise buffer for percussion, applause, and drumrolls
+    function ensureNoise() {
+      if (!noise) {
+        noise = ctx.createBuffer(1, sampleRate, sampleRate);
+        const d = noise.getChannelData(0), r = mulberry(24);
+        for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1;
       }
-      if ((energy >= .48 || !halfBeat) && (step % 8 !== 7 || energy >= .7)) {
-        const degree = chord + motif[step % motif.length];
-        bell(at, degree, .075 * energy, beat * (halfBeat ? .38 : .65));
-      }
-    }
-
-    let noise = null;                                                     // the shared noise buffer for applause and drumrolls
-    for (const cue of score.cues || []) {
-      const at = cue.at;
-      if (cue.type === 'pop') { bell(at, 14, .17, .22); bell(at + .075, 18, .11, .28); }
-      else if (cue.type === 'ding') { bell(at, 18, .22, 1.25); bell(at + .015, 21, .08, .85); }
-      else if (cue.type === 'bonk') { thump(at, .24); bell(at + .045, 2, .055, .25); }
-      else if (cue.type === 'whoosh') for (let i = 0; i < 6; i++) bell(at + i * .045, 7 + i, .045, .16);
-      else if (cue.type === 'plip') { bell(at, 16, .12, .32); bell(at + .08, 21, .08, .45); }
-      else if (cue.type === 'cricket') for (let i = 0; i < 3; i++) tone(at + i * .07, .05, 4200, .05, 'square', .3, 1.2);
-      else if (cue.type === 'scratch') scratch(at);
-      else if (cue.type === 'whistle') for (let i = 0; i < 12; i++) tone(at + i * .045, .07, i % 2 ? 2950 : 2550, .06, 'sine', 0, 2);   // a referee's trill
-      else if (cue.type === 'gulp') { thump(at, .12); tone(at + .03, .12, 260, .06, 'sine', 0, 2); tone(at + .1, .1, 180, .05, 'sine', 0, 2); }
-      else if (cue.type === 'applause') applause(at, cue.dur ?? 3, cue.level ?? 1);      // a crowd clapping: swells in, tails off
-      else if (cue.type === 'drumroll') drumroll(at, cue.dur ?? 1);                      // a snare roll that builds to the next hit
-      else if (cue.type === 'splash') splash(at, cue.level ?? 1);                       // a bath splash: a thump and a spray of water
-      else if (cue.type === 'harp') for (let i = 0; i < 12; i++) bell(at + i * .055, 2 + i, .05 + .004 * i, 1.1);   // a rising glissando (into or out of a story)
+      return noise;
     }
     // filtered bursts from one shared, seeded noise buffer (deterministic: the same soundtrack every render)
-    function noiseHit(at, dur, level, freq, q = 1.2, pan = 0) {
-      if (at < 0 || at >= sc.duration) return;
-      if (!noise) { noise = ctx.createBuffer(1, sampleRate, sampleRate); const d = noise.getChannelData(0), r = mulberry(24); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1; }
+    function noiseHit(at, dur, level, freq, q = 1.2, pan = 0, filterType = 'bandpass') {
+      if (at < 0 || at >= sc.duration || dur <= 0) return;
+      const buf = ensureNoise();
       const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), env = ctx.createGain(), stereo = ctx.createStereoPanner(), end = Math.min(sc.duration, at + dur);
-      src.buffer = noise; filter.type = 'bandpass'; filter.frequency.value = freq; filter.Q.value = q; stereo.pan.value = pan;
-      env.gain.setValueAtTime(.0001, at); env.gain.linearRampToValueAtTime(level, Math.min(end, at + .004)); env.gain.exponentialRampToValueAtTime(.0001, end);
+      src.buffer = buf; filter.type = filterType; filter.frequency.value = freq; filter.Q.value = q; stereo.pan.value = pan;
+      env.gain.setValueAtTime(.0001, at); env.gain.linearRampToValueAtTime(Math.max(.0002, level), Math.min(end, at + .004)); env.gain.exponentialRampToValueAtTime(.0001, end);
       src.connect(filter).connect(env).connect(stereo).connect(musicBus); src.start(at, hash(at * 91.7) * .9); src.stop(end);
     }
-    function splash(at, level) {
-      thump(at, .12 * level);
-      for (let i = 0; i < 16; i++) noiseHit(at + i * .02 + hash(i * 1.7 + at) * .06, .16 + .22 * hash(i * 2.9), .24 * level * (1 - i / 18), 600 + 2200 * hash(i * 3.3 + at), .8, hash(i * 5.1) * 1.2 - .6);
-    }
-    function applause(at, dur, level) {
-      const n = Math.floor(dur * 70);
-      for (let i = 0; i < n; i++) {
-        const u = hash(i * 3.17 + at), when = at + u * dur, k = Math.min(1, (when - at) / .35) * (1 - Math.pow((when - at) / dur, 2));
-        noiseHit(when, .05 + .03 * hash(i * 1.3), .3 * level * k, 1100 + 1700 * hash(i * 7.7 + at), 1.4, hash(i * 5.1) * 1.6 - .8);
+
+    if (score.style === 'oriental') {
+      // Takht Sharqi (التخت الشرقي) synthesizer: Oud, Qanun, Ney/Oriental Strings, Darbuka & Riq in Maqam Hijaz.
+      const tonic = score.tonic ?? 62;
+      const isStory = score.variant === 'storybook';
+      const semiHz = semi => 440 * 2 ** ((tonic + semi - 69) / 12);
+
+      // Shared walnut-bowl body resonance for the Syrian Oud
+      const oudBody = ctx.createBiquadFilter();
+      oudBody.type = 'peaking';
+      oudBody.frequency.value = 265;
+      oudBody.Q.value = 1.35;
+      oudBody.gain.value = 4.5;
+      oudBody.connect(musicBus);
+
+      function oudStroke(at, dur, freq, level, pan = -0.12, graceFreq = 0) {
+        if (at < 0 || at >= sc.duration || dur <= 0) return;
+        const end = Math.min(sc.duration, at + Math.max(dur, 0.24));
+        const osc1 = ctx.createOscillator(), osc2 = ctx.createOscillator();
+        const mix1 = ctx.createGain(), mix2 = ctx.createGain();
+        const filter = ctx.createBiquadFilter(), env = ctx.createGain(), stereo = ctx.createStereoPanner();
+        osc1.type = 'sawtooth';
+        osc2.type = 'triangle';
+        osc2.detune.value = 4.5; // paired double-course string warmth
+        mix1.gain.value = isStory ? 0.46 : 0.56;
+        mix2.gain.value = 0.54;
+        if (graceFreq > 0 && at + 0.046 < end) {
+          osc1.frequency.setValueAtTime(graceFreq, at);
+          osc1.frequency.exponentialRampToValueAtTime(freq, at + 0.046);
+          osc2.frequency.setValueAtTime(graceFreq, at);
+          osc2.frequency.exponentialRampToValueAtTime(freq, at + 0.046);
+        } else {
+          osc1.frequency.setValueAtTime(freq, at);
+          osc2.frequency.setValueAtTime(freq, at);
+        }
+        filter.type = 'lowpass';
+        filter.Q.value = 1.35;
+        const fPeak = Math.min(7200, Math.max(500, freq * (isStory ? 5.8 : 7.2)));
+        const fWarm = Math.min(3400, Math.max(320, freq * 2.15));
+        filter.frequency.setValueAtTime(fPeak, at);
+        filter.frequency.exponentialRampToValueAtTime(fWarm, Math.min(end, at + 0.16));
+
+        const peak = Math.min(end, at + 0.006);
+        env.gain.setValueAtTime(0.0001, at);
+        env.gain.linearRampToValueAtTime(Math.max(0.0002, level), peak);
+        env.gain.exponentialRampToValueAtTime(0.0001, end);
+        stereo.pan.value = pan;
+
+        osc1.connect(mix1).connect(filter);
+        osc2.connect(mix2).connect(filter);
+        filter.connect(env).connect(stereo).connect(oudBody);
+        osc1.start(at); osc1.stop(end);
+        osc2.start(at); osc2.stop(end);
+        // Subtle risha (plectrum) transient
+        noiseHit(at, 0.009, level * 0.24, 2150, 1.8, pan);
       }
-    }
-    function drumroll(at, dur) {
-      for (let x = 0; x < dur - .05; x += .045) noiseHit(at + x, .07, .05 + .12 * (x / dur), 2400, .9, Math.sin(x * 40) * .2);
-    }
-    // a record scratch: a fast saw sweep down, then back up
-    function scratch(at) {
-      if (at < 0 || at >= sc.duration) return;
-      const osc = ctx.createOscillator(), env = ctx.createGain(), filter = ctx.createBiquadFilter(), end = Math.min(sc.duration, at + .42);
-      osc.type = 'sawtooth'; filter.type = 'bandpass'; filter.frequency.value = 1400; filter.Q.value = .7;
-      osc.frequency.setValueAtTime(900, at); osc.frequency.exponentialRampToValueAtTime(120, at + .18); osc.frequency.exponentialRampToValueAtTime(600, end);
-      env.gain.setValueAtTime(.0001, at); env.gain.linearRampToValueAtTime(.22, at + .01); env.gain.setValueAtTime(.18, at + .3); env.gain.exponentialRampToValueAtTime(.0001, end);
-      osc.connect(filter).connect(env).connect(musicBus); osc.start(at); osc.stop(end);
+
+      function oudNote(ev) {
+        const at = ev.at - musicOffset;
+        if (at + ev.dur < 0 || at >= sc.duration) return;
+        const freq = semiHz(ev.semi);
+        const graceFreq = ev.graceSemi !== undefined ? semiHz(ev.graceSemi) : 0;
+        const baseLv = (ev.level ?? 0.9) * (isStory ? 0.145 : 0.16);
+        if (!ev.neyOnly) {
+          if (ev.tremolo && ev.dur >= 0.24) {
+            // Authentic Syrian Oud fardash (rapid plectrum tremolo on sustained climax notes)
+            const step = 0.068, count = Math.max(2, Math.floor((ev.dur * 0.78) / step));
+            for (let i = 0; i < count; i++) {
+              const st = at + i * step;
+              const swell = i === 0 ? 1.0 : (0.52 + 0.24 * Math.sin((i / count) * Math.PI));
+              oudStroke(st, i === count - 1 ? ev.dur * 0.65 : step * 2.1, freq, baseLv * swell, -0.14, i === 0 ? graceFreq : 0);
+            }
+          } else {
+            oudStroke(at, ev.dur * 1.25, freq, baseLv, -0.14, graceFreq);
+          }
+          if (ev.octave) {
+            oudStroke(at + 0.008, ev.dur * 1.3, semiHz(ev.semi - 12), baseLv * 0.58, 0.08, 0);
+          }
+        }
+        if (ev.ney || ev.neyOnly) {
+          neyNote(at, ev.dur, freq, (ev.level ?? 0.9) * (ev.neyOnly ? 0.105 : (isStory ? 0.095 : 0.088)), graceFreq);
+        }
+      }
+
+      function neyNote(at, dur, freq, level, graceFreq = 0) {
+        if (at >= sc.duration || at + dur <= 0 || dur <= 0.04) return;
+        const t0 = Math.max(0, at), end = Math.min(sc.duration, at + dur + 0.08);
+        if (end <= t0 + 0.02) return;
+        const osc1 = ctx.createOscillator(), osc2 = ctx.createOscillator();
+        const mix1 = ctx.createGain(), mix2 = ctx.createGain();
+        const filter = ctx.createBiquadFilter(), env = ctx.createGain(), stereo = ctx.createStereoPanner();
+        osc1.type = 'triangle';
+        osc2.type = isStory ? 'sine' : 'sawtooth'; // Storybook: pure breathy reed Ney; Classic: Ney + lush Oriental strings
+        if (!isStory) osc2.detune.value = -5;
+        mix1.gain.value = 0.72;
+        mix2.gain.value = isStory ? 0.30 : 0.34;
+        const f2 = isStory ? freq * 2 : freq;
+        if (graceFreq > 0 && t0 === at && t0 + 0.055 < end) {
+          osc1.frequency.setValueAtTime(graceFreq, t0);
+          osc1.frequency.exponentialRampToValueAtTime(freq, t0 + 0.055);
+          osc2.frequency.setValueAtTime(isStory ? graceFreq * 2 : graceFreq, t0);
+          osc2.frequency.exponentialRampToValueAtTime(f2, t0 + 0.055);
+        } else {
+          osc1.frequency.setValueAtTime(freq, t0);
+          osc2.frequency.setValueAtTime(f2, t0);
+        }
+        // Expressive delayed Levantine vibrato
+        if (end - t0 > 0.18) {
+          const vib = ctx.createOscillator(), vibGain = ctx.createGain();
+          vib.type = 'sine';
+          vib.frequency.value = 5.4;
+          vibGain.gain.setValueAtTime(0.001, t0);
+          vibGain.gain.linearRampToValueAtTime(freq * 0.0095, Math.min(end, t0 + 0.14));
+          vib.connect(vibGain);
+          vibGain.connect(osc1.frequency);
+          vibGain.connect(osc2.frequency);
+          vib.start(t0); vib.stop(end);
+        }
+        filter.type = 'lowpass';
+        filter.Q.value = 1.15;
+        filter.frequency.value = Math.min(5400, freq * (isStory ? 3.1 : 3.8));
+        const atk = Math.min(end - 0.01, t0 + 0.055);
+        const rel = Math.max(atk, end - 0.09);
+        env.gain.setValueAtTime(0.0001, t0);
+        env.gain.linearRampToValueAtTime(Math.max(0.0002, level), atk);
+        env.gain.setValueAtTime(Math.max(0.0002, level * 0.86), rel);
+        env.gain.exponentialRampToValueAtTime(0.0001, end);
+        stereo.pan.value = 0.18;
+
+        osc1.connect(mix1).connect(filter);
+        osc2.connect(mix2).connect(filter);
+        filter.connect(env).connect(stereo).connect(musicBus);
+        osc1.start(t0); osc1.stop(end);
+        osc2.start(t0); osc2.stop(end);
+        // Gentle airy reed breath whisper
+        noiseHit(t0, Math.min(0.22, end - t0), level * (isStory ? 0.16 : 0.10), Math.min(4800, freq * 2.2), 3.6, 0.18);
+      }
+
+      function qanunSweep(q) {
+        const semis = q.semis || [];
+        for (let i = 0; i < semis.length; i++) {
+          const at = (q.at - musicOffset) + i * (q.spacing ?? 0.04);
+          if (at < 0 || at >= sc.duration) continue;
+          const freq = semiHz(semis[i]);
+          const end = Math.min(sc.duration, at + (q.dur ?? 0.9));
+          const pan = -0.34 + 0.68 * (i / Math.max(1, semis.length - 1));
+          const lv = (q.level ?? 0.8) * (isStory ? 0.062 : 0.072) * (0.85 + 0.25 * (i / Math.max(1, semis.length - 1)));
+          const osc1 = ctx.createOscillator(), osc2 = ctx.createOscillator();
+          const mix1 = ctx.createGain(), mix2 = ctx.createGain();
+          const filter = ctx.createBiquadFilter(), env = ctx.createGain(), stereo = ctx.createStereoPanner();
+          osc1.type = 'sawtooth'; osc1.frequency.setValueAtTime(freq, at);
+          osc2.type = 'sine'; osc2.frequency.setValueAtTime(freq * 2, at);
+          mix1.gain.value = 0.68; mix2.gain.value = 0.32;
+          filter.type = 'lowpass'; filter.Q.value = 1.2;
+          filter.frequency.setValueAtTime(Math.min(8500, freq * 8.5), at);
+          filter.frequency.exponentialRampToValueAtTime(Math.min(4200, freq * 2.9), Math.min(end, at + 0.12));
+          env.gain.setValueAtTime(0.0001, at);
+          env.gain.linearRampToValueAtTime(Math.max(0.0002, lv), Math.min(end, at + 0.004));
+          env.gain.exponentialRampToValueAtTime(0.0001, end);
+          stereo.pan.value = pan;
+          osc1.connect(mix1).connect(filter);
+          osc2.connect(mix2).connect(filter);
+          filter.connect(env).connect(stereo).connect(musicBus);
+          osc1.start(at); osc1.stop(end);
+          osc2.start(at); osc2.stop(end);
+        }
+      }
+
+      function darbukaAndRiq(p) {
+        const at = p.at - musicOffset;
+        if (at < 0 || at >= sc.duration) return;
+        const lv = (p.level ?? 0.8) * (isStory ? 0.82 : 1.0);
+        if (p.kind === 'dum') {
+          // Deep resonant goblet-drum center bass stroke
+          const end = Math.min(sc.duration, at + 0.23);
+          const osc = ctx.createOscillator(), slap = ctx.createOscillator(), env = ctx.createGain(), slapEnv = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(172, at);
+          osc.frequency.exponentialRampToValueAtTime(64, end);
+          env.gain.setValueAtTime(0.0001, at);
+          env.gain.linearRampToValueAtTime(0.19 * lv, Math.min(end, at + 0.005));
+          env.gain.exponentialRampToValueAtTime(0.0001, end);
+          osc.connect(env).connect(musicBus);
+          osc.start(at); osc.stop(end);
+
+          const sEnd = Math.min(sc.duration, at + 0.048);
+          slap.type = 'triangle';
+          slap.frequency.setValueAtTime(340, at);
+          slap.frequency.exponentialRampToValueAtTime(118, sEnd);
+          slapEnv.gain.setValueAtTime(0.0001, at);
+          slapEnv.gain.linearRampToValueAtTime(0.065 * lv, Math.min(sEnd, at + 0.003));
+          slapEnv.gain.exponentialRampToValueAtTime(0.0001, sEnd);
+          slap.connect(slapEnv).connect(musicBus);
+          slap.start(at); slap.stop(sEnd);
+        } else if (p.kind === 'tak' || p.kind === 'ka') {
+          // Crisp ceramic/metal rim slap ('tak') or light left-hand tap ('ka')
+          const isTak = p.kind === 'tak';
+          const end = Math.min(sc.duration, at + (isTak ? 0.056 : 0.038));
+          const osc = ctx.createOscillator(), env = ctx.createGain(), stereo = ctx.createStereoPanner();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(isTak ? 1140 : 940, at);
+          osc.frequency.exponentialRampToValueAtTime(isTak ? 760 : 700, end);
+          env.gain.setValueAtTime(0.0001, at);
+          env.gain.linearRampToValueAtTime((isTak ? 0.082 : 0.048) * lv, Math.min(end, at + 0.003));
+          env.gain.exponentialRampToValueAtTime(0.0001, end);
+          stereo.pan.value = isTak ? 0.16 : -0.14;
+          osc.connect(env).connect(stereo).connect(musicBus);
+          osc.start(at); osc.stop(end);
+          noiseHit(at, isTak ? 0.044 : 0.030, (isTak ? 0.105 : 0.062) * lv, isTak ? 3400 : 2850, 2.2, stereo.pan.value);
+        } else if (p.kind === 'riq') {
+          // Crisp brass tambourine zill jingle
+          noiseHit(at, 0.078, 0.072 * lv, 6900, 3.0, -0.24, 'bandpass');
+          const end = Math.min(sc.duration, at + 0.042);
+          for (const zf of [5840, 7620]) {
+            const zo = ctx.createOscillator(), ze = ctx.createGain(), zp = ctx.createStereoPanner();
+            zo.type = 'sine'; zo.frequency.setValueAtTime(zf, at);
+            ze.gain.setValueAtTime(0.0001, at);
+            ze.gain.linearRampToValueAtTime(0.016 * lv, Math.min(end, at + 0.002));
+            ze.gain.exponentialRampToValueAtTime(0.0001, end);
+            zp.pan.value = -0.24;
+            zo.connect(ze).connect(zp).connect(musicBus);
+            zo.start(at); zo.stop(end);
+          }
+        } else if (p.kind === 'shimmer') {
+          const dur = p.dur ?? 0.42, steps = Math.max(3, Math.floor(dur / 0.030));
+          for (let i = 0; i < steps; i++) {
+            const st = at + i * 0.030;
+            if (st >= sc.duration) break;
+            const envShape = Math.sin(((i + 0.5) / steps) * Math.PI);
+            noiseHit(st, 0.045, 0.062 * lv * envShape, i % 2 === 0 ? 6500 : 8300, 3.2, -0.22 + (i % 2) * 0.44);
+          }
+        }
+      }
+
+      for (const b of score.bass || []) {
+        const at = b.at - musicOffset;
+        if (at >= 0 && at < sc.duration) {
+          oudStroke(at, b.dur ?? 0.55, semiHz(b.semi), (b.level ?? 0.8) * (isStory ? 0.145 : 0.165), -0.06, 0);
+        }
+      }
+      for (const m of score.melody || []) oudNote(m);
+      for (const q of score.qanun || []) qanunSweep(q);
+      for (const p of score.perc || []) darbukaAndRiq(p);
+    } else {
+      const scale = score.scale || [0, 2, 4, 5, 7, 9, 11], tonic = score.tonic ?? 60;
+      const frequency = degree => {
+        const octave = Math.floor(degree / 7), step = ((degree % 7) + 7) % 7;
+        return 440 * 2 ** ((tonic + scale[step] + octave * 12 - 69) / 12);
+      };
+      function tone(at, dur, freq, level, wave = 'sine', pan = 0, brightness = 1) {
+        if (at < 0 || at >= sc.duration || dur <= 0) return;
+        const osc = ctx.createOscillator(), env = ctx.createGain(), filter = ctx.createBiquadFilter(), stereo = ctx.createStereoPanner();
+        osc.type = wave; osc.frequency.setValueAtTime(freq, at);
+        filter.type = 'lowpass'; filter.frequency.value = Math.min(9000, Math.max(250, freq * brightness));
+        stereo.pan.value = pan;
+        const end = Math.min(sc.duration, at + dur), peak = Math.min(end, at + .018);
+        env.gain.setValueAtTime(.0001, at);
+        env.gain.linearRampToValueAtTime(Math.max(.0002, level), peak);
+        env.gain.exponentialRampToValueAtTime(.0001, end);
+        osc.connect(filter).connect(env).connect(stereo).connect(musicBus);
+        osc.start(at); osc.stop(end);
+      }
+      function bell(at, degree, level = .08, dur = .55) {
+        const f = frequency(degree);
+        tone(at, dur, f, level, 'sine', -.18, 8);
+        tone(at, dur * .55, f * 2.01, level * .25, 'sine', .22, 8);
+      }
+      function thump(at, level = .1) {
+        if (at < 0 || at >= sc.duration) return;
+        const osc = ctx.createOscillator(), env = ctx.createGain(), end = Math.min(sc.duration, at + .22);
+        osc.type = 'sine'; osc.frequency.setValueAtTime(180, at); osc.frequency.exponentialRampToValueAtTime(68, end);
+        env.gain.setValueAtTime(.0001, at); env.gain.linearRampToValueAtTime(level, Math.min(end, at + .008)); env.gain.exponentialRampToValueAtTime(.0001, end);
+        osc.connect(env).connect(musicBus); osc.start(at); osc.stop(end);
+      }
+
+      const beat = 60 / (score.bpm || 100), motif = score.motif || [0, 2, 4, 2, 5, 4, 2, 1], chords = score.chords || [0, 3, 4, 0];
+      const sections = [...(score.sections || [{ at: 0, energy: .5 }])].sort((a, b) => a.at - b.at);
+      const sectionAt = t => { let current = sections[0]; for (const section of sections) { if (section.at > t) break; current = section; } return current; };
+      for (let step = Math.ceil(musicOffset * 2 / beat); step * beat / 2 - musicOffset < sc.duration; step++) {
+        const at = step * beat / 2 - musicOffset, section = sectionAt(at), energy = section.energy ?? .5;
+        if (energy <= 0) continue;
+        const bar = Math.floor(step / 8), chord = chords[bar % chords.length], halfBeat = step % 2;
+        if (!halfBeat) {
+          const pulse = (step / 2) % 4;
+          if (pulse === 0 || pulse === 2) tone(at, beat * .75, frequency(chord - 14), .14 * energy, 'triangle', -.08, 5);
+          if (pulse === 1 || pulse === 3) for (const degree of [chord, chord + 2, chord + 4]) tone(at, beat * .46, frequency(degree - 7), .035 * energy, 'triangle', .12, 3);
+          if (energy >= .55 && pulse === 0) thump(at, .045 * energy);
+        }
+        if ((energy >= .48 || !halfBeat) && (step % 8 !== 7 || energy >= .7)) {
+          const degree = chord + motif[step % motif.length];
+          bell(at, degree, .075 * energy, beat * (halfBeat ? .38 : .65));
+        }
+      }
+
+      for (const cue of score.cues || []) {
+        const at = cue.at;
+        if (cue.type === 'pop') { bell(at, 14, .17, .22); bell(at + .075, 18, .11, .28); }
+        else if (cue.type === 'ding') { bell(at, 18, .22, 1.25); bell(at + .015, 21, .08, .85); }
+        else if (cue.type === 'bonk') { thump(at, .24); bell(at + .045, 2, .055, .25); }
+        else if (cue.type === 'whoosh') for (let i = 0; i < 6; i++) bell(at + i * .045, 7 + i, .045, .16);
+        else if (cue.type === 'plip') { bell(at, 16, .12, .32); bell(at + .08, 21, .08, .45); }
+        else if (cue.type === 'cricket') for (let i = 0; i < 3; i++) tone(at + i * .07, .05, 4200, .05, 'square', .3, 1.2);
+        else if (cue.type === 'scratch') scratch(at);
+        else if (cue.type === 'whistle') for (let i = 0; i < 12; i++) tone(at + i * .045, .07, i % 2 ? 2950 : 2550, .06, 'sine', 0, 2);   // a referee's trill
+        else if (cue.type === 'gulp') { thump(at, .12); tone(at + .03, .12, 260, .06, 'sine', 0, 2); tone(at + .1, .1, 180, .05, 'sine', 0, 2); }
+        else if (cue.type === 'applause') applause(at, cue.dur ?? 3, cue.level ?? 1);      // a crowd clapping: swells in, tails off
+        else if (cue.type === 'drumroll') drumroll(at, cue.dur ?? 1);                      // a snare roll that builds to the next hit
+        else if (cue.type === 'splash') splash(at, cue.level ?? 1);                       // a bath splash: a thump and a spray of water
+        else if (cue.type === 'harp') for (let i = 0; i < 12; i++) bell(at + i * .055, 2 + i, .05 + .004 * i, 1.1);   // a rising glissando (into or out of a story)
+      }
+      function splash(at, level) {
+        thump(at, .12 * level);
+        for (let i = 0; i < 16; i++) noiseHit(at + i * .02 + hash(i * 1.7 + at) * .06, .16 + .22 * hash(i * 2.9), .24 * level * (1 - i / 18), 600 + 2200 * hash(i * 3.3 + at), .8, hash(i * 5.1) * 1.2 - .6);
+      }
+      function applause(at, dur, level) {
+        const n = Math.floor(dur * 70);
+        for (let i = 0; i < n; i++) {
+          const u = hash(i * 3.17 + at), when = at + u * dur, k = Math.min(1, (when - at) / .35) * (1 - Math.pow((when - at) / dur, 2));
+          noiseHit(when, .05 + .03 * hash(i * 1.3), .3 * level * k, 1100 + 1700 * hash(i * 7.7 + at), 1.4, hash(i * 5.1) * 1.6 - .8);
+        }
+      }
+      function drumroll(at, dur) {
+        for (let x = 0; x < dur - .05; x += .045) noiseHit(at + x, .07, .05 + .12 * (x / dur), 2400, .9, Math.sin(x * 40) * .2);
+      }
+      // a record scratch: a fast saw sweep down, then back up
+      function scratch(at) {
+        if (at < 0 || at >= sc.duration) return;
+        const osc = ctx.createOscillator(), env = ctx.createGain(), filter = ctx.createBiquadFilter(), end = Math.min(sc.duration, at + .42);
+        osc.type = 'sawtooth'; filter.type = 'bandpass'; filter.frequency.value = 1400; filter.Q.value = .7;
+        osc.frequency.setValueAtTime(900, at); osc.frequency.exponentialRampToValueAtTime(120, at + .18); osc.frequency.exponentialRampToValueAtTime(600, end);
+        env.gain.setValueAtTime(.0001, at); env.gain.linearRampToValueAtTime(.22, at + .01); env.gain.setValueAtTime(.18, at + .3); env.gain.exponentialRampToValueAtTime(.0001, end);
+        osc.connect(filter).connect(env).connect(musicBus); osc.start(at); osc.stop(end);
+      }
     }
   }
 
