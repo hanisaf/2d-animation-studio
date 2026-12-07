@@ -17,13 +17,14 @@ A 2D cartoon animated entirely in code. Every frame is a pure function of time, 
 | [`render.mjs`](render.mjs) | Renderer: contact sheets, stills, clips, full frames, encoding, movie assembly |
 | [`scripts/`](scripts/) | Shell & Node shortcuts: build scenes/movie/comics, illustrate comics with Gemini, preview, scaffold new assets |
 | [`docs/HANDBOOK.md`](docs/HANDBOOK.md) | **Complete documentation:** moving to a new machine, architecture, full API, scenes, workflows, troubleshooting |
+| [`docs/README.md`](docs/README.md) | Documentation index with setup guides, release notes, and design records |
 | [`SERIES.md`](SERIES.md) | The series bible: premise, tone, look, and links to every character, set and episode |
 | [`ANIMATION_GUIDE.md`](ANIMATION_GUIDE.md) | How to write a scene or rig, and the style rules |
 | [`COMIC_GUIDE.md`](COMIC_GUIDE.md) | How to write, build, and illustrate comics (Studio blueprints → Gemini Nano Banana 2.1) |
 
 ## Project versioning
 
-The version in [`package.json`](package.json) is the release version for the whole project, including the engine. The current version is `0.3.0`. See the [0.3.0 release notes](docs/0.3.0__RELEASE_NOTES.md) for the Comics Creation Engine, Studio Comics UI, and Gemini illustration pipeline (and [0.2.0 release notes](docs/0.2.0__RELEASE_NOTES.md) for earlier engine, Studio, export, and scene updates).
+The version in [`package.json`](package.json) is the release version for the whole project, including the engine. The current version is `0.3.0`. See the [0.3.0 release notes](docs/releases/0.3.0__RELEASE_NOTES.md) for the Comics Creation Engine, Studio Comics UI, and Gemini illustration pipeline (and [0.2.0 release notes](docs/releases/0.2.0__RELEASE_NOTES.md) for earlier engine, Studio, export, and scene updates).
 
 To prepare a release, update the package version and lockfile together without automatically committing or tagging:
 

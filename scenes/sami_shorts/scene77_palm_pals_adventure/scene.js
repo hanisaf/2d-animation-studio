@@ -748,7 +748,7 @@
     const mouth = mouthFor(t, palKey, o.restMouth || 'smile', o.mouth);
     const draw = () => {
       const a = palmPals(sx, sy, s, {
-        t, pal: palKey, mouth, noShadow: fxEnabled('m3') || o.noShadow, ...o,
+        t, pal: palKey, mouth, noShadow: fxEnabled('shadows') || o.noShadow, ...o,
       });
       if (o.hat && a.top) drawBrownHat(a.top[0], a.top[1] + s * .35, s * .088, o.hatRot || 0);
       if (o.heartEyes) drawHeartEyes(a, s, 1 + .08 * Math.sin(t * 10));
@@ -1729,6 +1729,7 @@
   }
 
   scene({
+    fx: { lighting: true, shadows: true, motion: true },
     intro: { style: 'classic', showTitle: true, title: 'Palm Pals: The Adventure', subtitle: 'By Jenna Safadi', dur: 12 },
     duration: 180,
     fps: 24,

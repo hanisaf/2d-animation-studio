@@ -136,7 +136,7 @@ async function exportVideo({ scenes, fps, bitrate = 8e6, onProgress = () => {}, 
     onProgress(1, 'Encoding audio…');
     const len = tracks.reduce((a, tr) => a + tr.L.length, 0), L = new Float32Array(len), R = new Float32Array(len);
     let o = 0; for (const tr of tracks) { L.set(tr.L, o); R.set(tr.R, o); o += tr.L.length; }
-    const aenc = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: e => { encErr = e; } });
+    const aenc = new AudioEncoder({ output: (chunk, meta) => muxEncodedAudio(muxer, chunk, meta, aCfg.mux), error: e => { encErr = e; } });
     aenc.configure(aCfg.cfg);
     for (let i = 0; i < len; i += 1024) {
       stop();

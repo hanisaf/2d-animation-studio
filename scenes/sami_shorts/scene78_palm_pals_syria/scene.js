@@ -278,9 +278,9 @@
   // ---------- Unified Depth-Sorted Cast Helper ----------
   function addCast(st, P, anchors, id, x, z, opts = {}) {
     const [sx, sy, k] = P.p(x, 0, z);
-    const useM3 = fxEnabled('m3');
+    const useShadow = fxEnabled('shadows');
     const drawFn = () => {
-      const o = { ...opts, noShadow: useM3 || opts.noShadow };
+      const o = { ...opts, noShadow: useShadow || opts.noShadow };
       let a;
       if (id === 'jenna') a = jenna(sx, sy, JENNA_UNIT * k, o);
       else if (id === 'danny') a = danny(sx, sy, DANNY_UNIT * k, o);
@@ -1180,6 +1180,7 @@
   }
 
   scene({
+    fx: { lighting: true, shadows: true },
     intro: { style: 'classic', showTitle: true, title: 'Palm Pals Adventures in Syria', subtitle: "Sami's Shorts", dur: 12 },
     duration: 214,
     fps: 24,

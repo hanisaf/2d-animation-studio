@@ -168,7 +168,7 @@ let SCENE = null;
 function scene(def) {
   const a = CURRENT_ASSET?.kind === 'scene' ? CURRENT_ASSET : null;
   def.id ??= a?.id; def.title ??= a?.title; def.audio ??= a?.audio; def.music ??= a?.music; def.dialogue ??= a?.dialogue; def.tts ??= a?.tts; def.dir ??= a?.dir;
-  def.intro ??= a?.intro; def.transition ??= a?.transition;
+  def.intro ??= a?.intro; def.transition ??= a?.transition; def.clay ??= a?.clay; def.fx ??= a?.fx;
   def.shots.sort((x, y) => x[0] - y[0]); def.fps ??= 24;
   if (def.intro && typeof applySceneIntro === 'function') applySceneIntro(def, def.intro);
   if (def.transition && typeof applySceneTransition === 'function') applySceneTransition(def, def.transition);
@@ -219,10 +219,17 @@ function _vignetteGrad() {
   }
   return g;
 }
-function drawPaperFinish(t) {
-  const gAmt = SCENE?.grain ?? 1, vAmt = SCENE?.vignette ?? 1;
+function drawPaperFinish(t, activeSc = SCENE) {
+  const st = typeof fxStyle === 'function' ? fxStyle(activeSc) : (typeof fxEnabled === 'function' && fxEnabled('clay', activeSc) ? 'clay' : 'hand-drawn');
+  const isClay = st === 'clay';
+  const isStory = st === 'storybook';
+  if (isStory && typeof drawStorybookPaper === 'function') {
+    drawStorybookPaper((activeSc?.grain ?? 1) * .46);
+    return;
+  }
+  const gAmt = (activeSc?.grain ?? 1) * (isClay ? .32 : 1), vAmt = activeSc?.vignette ?? 1;
   if (gAmt > .01) {
-    const f = Math.floor(t * BOIL + 1e-6), pat = _grainPatterns()[((f % 4) + 4) % 4];
+    const f = Math.floor(t * (isClay ? 24 : BOIL) + 1e-6), pat = _grainPatterns()[((f % 4) + 4) % 4];
     const ox = Math.floor(hash(f * 3.17 + 1) * _GRAIN_SIZE), oy = Math.floor(hash(f * 7.31 + 5) * _GRAIN_SIZE);
     X.save();
     X.globalCompositeOperation = 'source-over';
@@ -246,31 +253,49 @@ function drawPaperFinish(t) {
 // Scenes go through drawFrame(); the studio's character / location views call paintFrame() directly.
 function paintFrame(t, fn, { transparent = false, scene: activeSc = null } = {}) {
   if (typeof _trackCtx === 'function') _trackCtx(X);
+  if (typeof _syncCharacterRigWrappers === 'function') _syncCharacterRigWrappers();
   const fullH = X.canvas.height || H;
   const extraH = activeSc?.extraBottom || 0;
-  T = t; boilSeed(t); OVERLAYS = []; CAM = null; JIT = 0; LIGHT = null; GRADE = null;
-  X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.globalCompositeOperation = 'source-over';
-  if (transparent) X.clearRect(0, 0, W, fullH);
-  else { X.fillStyle = '#1E1418'; X.fillRect(0, 0, W, fullH); }
-  X.save();
-  if (extraH > 0) { X.beginPath(); X.rect(0, 0, W, H); X.clip(); }
-  X.save(); fn(t); X.restore();
-  CAM = null; JIT = 0; LIGHT = null; X.setTransform(1, 0, 0, 1, 0, 0);
-  if (!transparent) {
-    applyGrade();
-    drawPaperFinish(t);
-  } else GRADE = null;
-  flushOverlays();
-  X.restore();
-  if (extraH > 0 && fullH > H) {
+  const prevActiveSc = _ACTIVE_SCENE;
+  _ACTIVE_SCENE = activeSc;
+  T = t; boilSeed(t); OVERLAYS = []; CAM = null; JIT = 0; LIGHT = null; GRADE = null; CLAY_STYLE = null; STORYBOOK_STYLE = null;
+  try {
+    X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.globalCompositeOperation = 'source-over';
+    if (transparent) X.clearRect(0, 0, W, fullH);
+    else { X.fillStyle = '#1E1418'; X.fillRect(0, 0, W, fullH); }
     X.save();
-    X.setTransform(1, 0, 0, 1, 0, 0);
-    X.globalAlpha = 1;
-    X.globalCompositeOperation = 'source-over';
-    X.fillStyle = '#000000';
-    X.fillRect(0, H, W, fullH - H);
-    if (typeof activeSc.drawFooter === 'function') activeSc.drawFooter(t, 0, H, W, fullH - H);
+    if (extraH > 0) { X.beginPath(); X.rect(0, 0, W, H); X.clip(); }
+    const activeStyle = typeof fxStyle === 'function' ? fxStyle(activeSc) : 'hand-drawn';
+    const isNativeClay = !!(activeSc && (activeSc.style === 'clay' || activeSc.fx?.style === 'clay' || activeSc.clay || activeSc.fx?.clay));
+    const isNativeStory = !!(activeSc && (activeSc.style === 'storybook' || activeSc.fx?.style === 'storybook' || activeSc.storybook || activeSc.fx?.storybook));
+    const autoClayScene = !!(activeSc && !isNativeClay && activeStyle === 'clay');
+    const autoStoryScene = !!(activeSc && !isNativeStory && activeStyle === 'storybook');
+    X.save();
+    if (autoClayScene && typeof withClayStyle === 'function') withClayStyle(null, () => fn(t));
+    else if (autoStoryScene && typeof withStorybookStyle === 'function') withStorybookStyle(null, () => fn(t));
+    else fn(t);
     X.restore();
+    CAM = null; JIT = 0; LIGHT = null; CLAY_STYLE = null; STORYBOOK_STYLE = null; X.setTransform(1, 0, 0, 1, 0, 0);
+    if (!transparent) {
+      applyGrade();
+      drawPaperFinish(t, activeSc);
+    } else GRADE = null;
+    flushOverlays();
+    X.restore();
+    if (extraH > 0 && fullH > H) {
+      X.save();
+      X.setTransform(1, 0, 0, 1, 0, 0);
+      X.globalAlpha = 1;
+      X.globalCompositeOperation = 'source-over';
+      X.fillStyle = '#000000';
+      X.fillRect(0, H, W, fullH - H);
+      if (typeof activeSc.drawFooter === 'function') activeSc.drawFooter(t, 0, H, W, fullH - H);
+      X.restore();
+    }
+  } finally {
+    _ACTIVE_SCENE = prevActiveSc;
+    CLAY_STYLE = null;
+    STORYBOOK_STYLE = null;
   }
 }
 

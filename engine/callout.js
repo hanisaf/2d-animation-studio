@@ -170,7 +170,8 @@ function drawBubble(text, ax, ay, typed, k, o) {
   }
   // tail: a curved wedge from the bubble's rim toward the mouth, stopping short of it
   const ang = Math.atan2(ay - cy, ax - cx), dist = Math.hypot(ax - cx, ay - cy);
-  const rim = a => box ? [cx + clamp(Math.cos(a) * rx * 1.6, -rx * .8, rx * .8), cy + clamp(Math.sin(a) * ry * 1.6, -ry * .8, ry * .8)] : [cx + Math.cos(a) * rx * .9, cy + Math.sin(a) * ry * .9];
+  const rimK = kind === 'shout' ? .72 : .9;
+  const rim = a => box ? [cx + clamp(Math.cos(a) * rx * 1.6, -rx * .8, rx * .8), cy + clamp(Math.sin(a) * ry * 1.6, -ry * .8, ry * .8)] : [cx + Math.cos(a) * rx * rimK, cy + Math.sin(a) * ry * rimK];
   const tip = [cx + Math.cos(ang) * (dist - 26), cy + Math.sin(ang) * (dist - 26)], b1 = rim(ang - .2), b2 = rim(ang + .2);
   const bend = [lerp(b1[0], tip[0], .55) + Math.cos(ang + Math.PI / 2) * 24, lerp(b1[1], tip[1], .55) + Math.sin(ang + Math.PI / 2) * 24];
   const fill = o.fill ?? (box ? '#EEF3F1' : PAL.white), inkW = kind === 'whisper' ? 5 : 7, smoothOut = kind !== 'shout' && !box;

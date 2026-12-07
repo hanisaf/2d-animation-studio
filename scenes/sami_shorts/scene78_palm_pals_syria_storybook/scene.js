@@ -1331,28 +1331,91 @@
     bg.addColorStop(0, '#FFFDF7');
     bg.addColorStop(1, '#F7EEDB');
 
-    rrect(x0 + 5, y0 + 8, bw, bh, rad, { fill: 'rgba(54, 28, 42, 0.18)' });
-
-    const tx = clamp((ax - bx) / popSc, x0 + 34, x0 + bw - 34);
+    const cr = Math.min(rad, bw / 2, bh / 2);
+    const halfW = Math.min(15, Math.max(6, (bw - cr * 2 - 4) * 0.4));
+    const minTx = x0 + cr + halfW + 2, maxTx = x0 + bw - cr - halfW - 2;
+    const tx = minTx <= maxTx ? clamp((ax - bx) / popSc, minTx, maxTx) : x0 + bw * 0.5;
     const ty = (ay - by) / popSc;
     const tailDown = ty > 0;
-    const baseY = tailDown ? y0 + bh - 3 : y0 + 3;
+    const edgeY = tailDown ? y0 + bh : y0;
     const tipX = clamp((ax - bx) / popSc * 0.78, x0 - 46, x0 + bw + 46);
-    const tipY = tailDown ? Math.min(y0 + bh + 52, ty - 14) : Math.max(y0 - 52, ty + 14);
+    const tipY = tailDown
+      ? Math.max(edgeY + 16, Math.min(edgeY + 52, ty - 14))
+      : Math.min(edgeY - 16, Math.max(edgeY - 52, ty + 14));
+    const tail = {
+      down: tailDown,
+      leftX: tx - halfW,
+      rightX: tx + halfW,
+      ctrlLX: tx - 3,
+      ctrlLY: (edgeY + tipY) * 0.52,
+      ctrlRX: tx + 12,
+      ctrlRY: (edgeY + tipY) * 0.56,
+      tipX,
+      tipY,
+    };
 
-    X.fillStyle = '#F7EEDB';
+    const traceBubble = (x, y, w, h, r, tl) => {
+      const rr = Math.min(r, w / 2, h / 2);
+      X.beginPath();
+      X.moveTo(x + rr, y);
+      if (tl && !tl.down) {
+        X.lineTo(tl.leftX, y);
+        X.quadraticCurveTo(tl.ctrlLX, tl.ctrlLY, tl.tipX, tl.tipY);
+        X.quadraticCurveTo(tl.ctrlRX, tl.ctrlRY, tl.rightX, y);
+      }
+      X.lineTo(x + w - rr, y);
+      X.arcTo(x + w, y, x + w, y + rr, rr);
+      X.lineTo(x + w, y + h - rr);
+      X.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+      if (tl && tl.down) {
+        X.lineTo(tl.rightX, y + h);
+        X.quadraticCurveTo(tl.ctrlRX, tl.ctrlRY, tl.tipX, tl.tipY);
+        X.quadraticCurveTo(tl.ctrlLX, tl.ctrlLY, tl.leftX, y + h);
+      }
+      X.lineTo(x + rr, y + h);
+      X.arcTo(x, y + h, x, y + h - rr, rr);
+      X.lineTo(x, y + rr);
+      X.arcTo(x, y, x + rr, y, rr);
+      X.closePath();
+    };
+
+    // Unified drop shadow (body + tail)
+    X.save();
+    X.translate(5, 8);
+    traceBubble(x0, y0, bw, bh, rad, tail);
+    X.fillStyle = 'rgba(54, 28, 42, 0.18)';
+    X.fill();
+    X.restore();
+
+    // Single unified fill + outer ink outline (no border crossing the tail base)
+    traceBubble(x0, y0, bw, bh, rad, tail);
+    X.fillStyle = bg;
+    X.fill();
     X.strokeStyle = INK;
     X.lineWidth = 2.8;
     X.lineJoin = 'round';
-    X.beginPath();
-    X.moveTo(tx - 14, baseY);
-    X.quadraticCurveTo(tx - 3, (baseY + tipY) * 0.52, tipX, tipY);
-    X.quadraticCurveTo(tx + 12, (baseY + tipY) * 0.56, tx + 15, baseY);
-    X.closePath(); X.fill(); X.stroke();
+    X.lineCap = 'round';
+    X.stroke();
 
-    sketchCard(x0, y0, bw, bh, rad, { fill: bg, stroke: INK, lwPx: 2.8 });
-    X.fillStyle = '#F8F0DF';
-    X.fillRect(tx - 15, tailDown ? baseY - 6 : baseY - 1, 32, 8);
+    // Subtle inset sketchy double contour following the unified silhouette
+    X.save();
+    X.globalAlpha *= 0.38;
+    traceBubble(x0 + 2, y0 + 1.5, bw - 4, bh - 3, Math.max(4, rad - 2), {
+      down: tailDown,
+      leftX: tail.leftX + 1.5,
+      rightX: tail.rightX - 1.5,
+      ctrlLX: tail.ctrlLX + 1,
+      ctrlLY: tail.ctrlLY + (tailDown ? -1.5 : 1.5),
+      ctrlRX: tail.ctrlRX - 1,
+      ctrlRY: tail.ctrlRY + (tailDown ? -1.5 : 1.5),
+      tipX: lerp(tx, tipX, 0.9),
+      tipY: lerp(edgeY, tipY, 0.9),
+    });
+    X.strokeStyle = INK;
+    X.lineWidth = 1.4;
+    X.lineJoin = 'round';
+    X.stroke();
+    X.restore();
 
     X.textBaseline = 'middle';
     X.textAlign = 'left';

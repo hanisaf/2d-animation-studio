@@ -140,20 +140,35 @@
     }
     return sc;
   };
-  if (q.has('m2')) FX.m2 = parseBool(q.get('m2'));
-  if (q.has('m3')) FX.m3 = parseBool(q.get('m3'));
+  const fxQuery = {};
+  if (q.has('style')) fxQuery.style = _normStyle(q.get('style'));
+  else if (q.has('clay')) fxQuery.style = parseBool(q.get('clay')) ? 'clay' : 'hand-drawn';
+  else if (q.has('storybook')) fxQuery.style = parseBool(q.get('storybook')) ? 'storybook' : 'hand-drawn';
+  if (q.has('lighting')) fxQuery.lighting = parseBool(q.get('lighting'));
+  if (q.has('shadows')) fxQuery.shadows = parseBool(q.get('shadows'));
+  if (!q.has('lighting') && !q.has('shadows') && q.has('m3')) {
+    const v = parseBool(q.get('m3'));
+    fxQuery.lighting = v; fxQuery.shadows = v;
+  }
+  if (q.has('motion')) fxQuery.motion = parseBool(q.get('motion'));
+  else if (q.has('m2')) fxQuery.motion = parseBool(q.get('m2'));
+  const applyFxOverrides = sc => {
+    if (sc && Object.keys(fxQuery).length) sc._fxOverride = { ...(sc._fxOverride || {}), ...fxQuery };
+    return sc;
+  };
+  if (Object.keys(fxQuery).length && typeof setFx === 'function') setFx(fxQuery);
   const first = ASSETS.scene[q.get('scene')] ? q.get('scene') : REGISTRY.movie[0];
   let ACTIVE_COMIC = null;
   if (q.has('render')) {
     if (q.has('comic') && ASSETS.comic[q.get('comic')]) {
       ACTIVE_COMIC = await requireComic(q.get('comic'));
     } else {
-      await requireScene(first); applyIntroOverride(SCENES[first]); applyTransitionOverride(SCENES[first]); useScene(first);
+      await requireScene(first); applyIntroOverride(SCENES[first]); applyTransitionOverride(SCENES[first]); applyFxOverrides(SCENES[first]); useScene(first);
     }
   }
   window.setScene = async id => {
     if (!ASSETS.scene[id]) throw new Error('unknown scene ' + id);
-    await requireScene(id); applyIntroOverride(SCENES[id]); applyTransitionOverride(SCENES[id]); useScene(id);
+    await requireScene(id); applyIntroOverride(SCENES[id]); applyTransitionOverride(SCENES[id]); applyFxOverrides(SCENES[id]); useScene(id);
     const ch = typeof sceneCanvasHeight === 'function' ? sceneCanvasHeight(SCENE) : H;
     if (canvas.width !== W || canvas.height !== ch) { canvas.width = W; canvas.height = ch; X = canvas.getContext('2d'); if (typeof _trackCtx === 'function') _trackCtx(X); }
     return sceneInfo();
@@ -243,20 +258,68 @@
   // =====================================================================================
   // Interactive studio
   try {
-    const savedFx = JSON.parse(localStorage.getItem('studio.fx') || '{}');
-    if (!q.has('m2') && typeof savedFx.m2 === 'boolean') FX.m2 = savedFx.m2;
-    if (!q.has('m3') && typeof savedFx.m3 === 'boolean') FX.m3 = savedFx.m3;
+    const savedFx = JSON.parse(localStorage.getItem('studio.fx.v2') || '{}');
+    if (fxQuery.style === undefined && typeof savedFx.style === 'string') FX.style = _normStyle(savedFx.style);
+    if (fxQuery.lighting === undefined && typeof savedFx.lighting === 'boolean') FX.lighting = savedFx.lighting;
+    if (fxQuery.shadows === undefined && typeof savedFx.shadows === 'boolean') FX.shadows = savedFx.shadows;
+    if (fxQuery.motion === undefined && typeof savedFx.motion === 'boolean') FX.motion = savedFx.motion;
   } catch {}
-  const saveFx = () => { try { localStorage.setItem('studio.fx', JSON.stringify({ m2: FX.m2, m3: FX.m3 })); } catch {} };
-  const fxTogglesHtml = () =>
-    `<label class="ck" title="M2: tapered brush strokes, motion trails, smears & spring overshoot"><input type="checkbox" id="fx-m2"${FX.m2 ? ' checked' : ''}> brush &amp; motion (M2)</label>` +
-    `<label class="ck" title="M3: directional rim lighting, cel-shading, cast floor shadows & reflections"><input type="checkbox" id="fx-m3"${FX.m3 ? ' checked' : ''}> lighting &amp; shadows (M3)</label>`;
+  const saveFx = () => { try { localStorage.setItem('studio.fx.v2', JSON.stringify({ style: FX.style, lighting: FX.lighting, shadows: FX.shadows, motion: FX.motion })); } catch {} };
+  const activeSceneForFx = () => (S?.mode === 'scene' && S?.id ? SCENES[S.id] : null);
+  const activeStyleState = () => {
+    const sc = activeSceneForFx();
+    return typeof fxStyle === 'function' ? fxStyle(sc) : FX.style;
+  };
+  const activeFxState = key => {
+    const sc = activeSceneForFx();
+    return typeof fxEnabled === 'function' ? fxEnabled(key, sc) : !!FX[key];
+  };
+  const fxTogglesHtml = () => {
+    const st = activeStyleState();
+    return `<label class="ck" title="Surface material style (Hand-Drawn 2D, Claymation 2.5D, or Storybook gouache &amp; colored pencil)">Style <select id="fx-style"><option value="hand-drawn"${st === 'hand-drawn' ? ' selected' : ''}>Hand-Drawn</option><option value="clay"${st === 'clay' ? ' selected' : ''}>Claymation</option><option value="storybook"${st === 'storybook' ? ' selected' : ''}>Storybook</option></select></label>` +
+      `<label class="ck" title="Directional rim lighting, cel/clay shading &amp; floor bounce"><input type="checkbox" id="fx-lighting"${activeFxState('lighting') ? ' checked' : ''}> lighting</label>` +
+      `<label class="ck" title="Projected cast floor shadows &amp; reflections"><input type="checkbox" id="fx-shadows"${activeFxState('shadows') ? ' checked' : ''}> shadows</label>` +
+      `<label class="ck" title="Tapered calligraphic brush strokes, motion trails, smears &amp; spring overshoot"><input type="checkbox" id="fx-motion"${activeFxState('motion') ? ' checked' : ''}> brush &amp; motion</label>`;
+  };
   function bindFxToggles() {
-    for (const key of ['m2', 'm3']) {
+    const sc = activeSceneForFx();
+    const invalidate = () => {
+      if (typeof clearStaticLayers === 'function') clearStaticLayers();
+      if (typeof clearTransitionCache === 'function') clearTransitionCache();
+      S.dirty = true;
+    };
+    const styleEl = $('#fx-style');
+    if (styleEl) {
+      const hasSceneStyle = !!(sc && typeof fxSceneDefault === 'function' && fxSceneDefault('style', sc) !== undefined);
+      styleEl.value = activeStyleState();
+      styleEl.onchange = e => {
+        const val = _normStyle(e.target.value);
+        if (hasSceneStyle) {
+          sc._fxOverride = { ...(sc._fxOverride || {}), style: val };
+        } else {
+          if (sc?._fxOverride) delete sc._fxOverride.style;
+          FX.style = val;
+          saveFx();
+        }
+        invalidate();
+      };
+    }
+    for (const key of ['lighting', 'shadows', 'motion']) {
       const el = $(`#fx-${key}`);
       if (!el) continue;
-      el.checked = FX[key];
-      el.onchange = e => { FX[key] = e.target.checked; saveFx(); S.dirty = true; };
+      const hasSceneDef = !!(sc && typeof fxSceneDefault === 'function' && fxSceneDefault(key, sc) !== undefined);
+      el.checked = activeFxState(key);
+      el.onchange = e => {
+        const val = e.target.checked;
+        if (hasSceneDef) {
+          sc._fxOverride = { ...(sc._fxOverride || {}), [key]: val };
+        } else {
+          if (sc?._fxOverride) delete sc._fxOverride[key];
+          FX[key] = val;
+          saveFx();
+        }
+        invalidate();
+      };
     }
   }
   const S = { mode: 'scene', id: null, t: 0, playing: false, speed: 1, loop: false, dirty: true, exporting: false, playMode: q.get('play') === 'true', movieActive: -1,
@@ -510,7 +573,8 @@
     if (mobileDocsBtn) mobileDocsBtn.hidden = mode === 'movie' || mode === 'doc';
     if (mode === 'doc') { showDoc(id, (PROJECT_DOCS.find(d => d[0] === id) || [])[1] || id, true); history.replaceState(null, '', `?doc=${id}`); return; }
     syncStageCanvas();
-    if (mode === 'scene') { applyIntroOverride(SCENES[id]); applyTransitionOverride(SCENES[id]); useScene(id); scenePanel(SCENES[id]); }
+    if (mode === 'scene') { applyIntroOverride(SCENES[id]); applyTransitionOverride(SCENES[id]); applyFxOverrides(SCENES[id]); useScene(id); scenePanel(SCENES[id]); }
+    else if (mode !== 'movie') { useScene(null); }
     if (mode === 'comic') {
       const c = COMICS[id];
       ACTIVE_COMIC = c;
@@ -983,8 +1047,14 @@
     $('#exp-js-sound').onclick = () => runJavaScriptExport(sc.id, true);
     $('#share-scene').onclick = async () => {
       const url = new URL(location.href), params = { scene: sc.id, play: 'true' };
-      if (!FX.m2) params.m2 = '0';
-      if (!FX.m3) params.m3 = '0';
+      const stNow = typeof fxStyle === 'function' ? fxStyle(sc) : FX.style;
+      const stDef = (typeof fxSceneDefault === 'function' ? fxSceneDefault('style', sc) : undefined) ?? 'hand-drawn';
+      if (stNow !== stDef) params.style = stNow;
+      for (const k of ['lighting', 'shadows', 'motion']) {
+        const now = typeof fxEnabled === 'function' ? fxEnabled(k, sc) : !!FX[k];
+        const def = (typeof fxSceneDefault === 'function' ? fxSceneDefault(k, sc) : undefined) ?? false;
+        if (now !== def) params[k] = now ? '1' : '0';
+      }
       if (sc.isIntroScene && sc.introConfig) {
         if (sc.introConfig.title) params.title = sc.introConfig.title;
         if (sc.introConfig.subtitle) params.subtitle = sc.introConfig.subtitle;

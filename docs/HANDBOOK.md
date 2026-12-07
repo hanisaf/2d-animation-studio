@@ -127,7 +127,7 @@ JesterFester/
 ├── README.md                  overview + common commands
 ├── SERIES.md                  the series bible: premise, tone, look, cast / sets / episodes (links into the folders)
 ├── ANIMATION_GUIDE.md         short brief on writing scenes/rigs (the rules; this handbook has the detail)
-├── docs/HANDBOOK.md           ← this file
+├── docs/                      ← handbook, Docker setup, release notes, and design records
 ├── package.json / -lock.json  npm dependencies
 ├── registry.js                ★ the asset folder names, the scene series + which series make the movie
 ├── studio.html                the studio page; also the page render.mjs paints frames in (?render)
@@ -439,6 +439,10 @@ Rigs return screen-space **anchors** (`head`, `mouth`, `hatTip`, `handL`…). Sc
 | `camBegin(cx, cy, zoom, rot)` / `camEnd()` | 2D screen camera over the frame (roll, shake, punch-in). One level only. `toScreen()` maps through it |
 | `shakeXY(t, amount)` | deterministic shake offset `[dx, dy]`; pass `W/2 - dx, H/2 - dy` to `camBegin` |
 | `layer(fn, { blur, filter })` | paints fn into an offscreen layer, then composites it with a CSS filter |
+| `withLight(cfg, fn)`, `lit(fn, o)`, `castShadow(fn, footX, footY, o)`, `renderActor(fn, o)` | unified global directional lighting (`FX.lighting`) and projected silhouette floor shadow (`FX.shadows`, `+` backward / `-` forward `shadowScaleY`, optional `reflect`) |
+| `withClayStyle(cfg, fn)`, `clayify(fn, o)` (`clayObject`) | 2.5D plasticine clay material (`FX.style === 'clay'`): per-part clay bulge gradients, sculpted crevice seams, rolled-clay limb cylinders, and body-locked thumbprint relief; composes independently with `lighting` and `shadows` (`?style=clay&lighting=1&shadows=1`, `--style=clay`, `scene({ style: 'clay', fx: { lighting: true, shadows: true } })`) |
+| `withStorybookStyle(cfg, fn)`, `storybookify(fn, o)`, `drawStorybookPaper(alpha)` | hand-painted dry-brush gouache & colored-pencil material (`FX.style === 'storybook'`): directional gouache washes, seamless diagonal colored-pencil hatch tooth, warm `#4B2B3A` sketchy double-contours, and cold-press watercolor paper grain; composes independently with `lighting` and `shadows` (`?style=storybook`, `--style=storybook`, `scene({ style: 'storybook' })`) |
+| `withPlateOccluders(dw, dh, polys, fn)` | punches normalized `[u, v]` polygon holes via `evenodd` clip so animated JS clay props pass cleanly behind architecture in pregenerated 3D diorama plates |
 | `measure(fn)` | runs fn invisibly and returns its result (anchors) |
 | `sfx(txt, x, y, size, colour, age, { life, rot, scale })` | comic sound effect: pops in, wobbles, fades |
 | `flash(k, colour)` | full-frame flash |
