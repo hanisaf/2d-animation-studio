@@ -14,7 +14,7 @@
   - `art/bg_souq_afternoon.jpg` — Souq al-Hamidiyah afternoon vaulted roof, silks, spices & Roman Temple of Jupiter clay diorama (Shot 7)
   - `art/bg_bakdash_booza.jpg` — Historic Bakdash *booza* ice-cream parlor alcove inside Souq al-Hamidiyah clay diorama (Shot 8)
   - `art/bg_souq_evening.jpg` — Souq al-Hamidiyah evening Ottoman lanterns & moonlit Roman columns clay diorama (Shots 9–10)
-- **Design Document:** [`docs/0.3.0_CLAYMATION_STYLE_PLAN.md`](../../../docs/0.3.0_CLAYMATION_STYLE_PLAN.md)
+- **Design Document:** [`docs/design/0.3.0_CLAYMATION_STYLE_PLAN.md`](../../../docs/design/0.3.0_CLAYMATION_STYLE_PLAN.md)
 
 ## Shot List
 

@@ -127,7 +127,7 @@ JesterFester/
 ├── README.md                  overview + common commands
 ├── SERIES.md                  the series bible: premise, tone, look, cast / sets / episodes (links into the folders)
 ├── ANIMATION_GUIDE.md         short brief on writing scenes/rigs (the rules; this handbook has the detail)
-├── docs/HANDBOOK.md           ← this file
+├── docs/                      ← handbook, Docker setup, release notes, and design records
 ├── package.json / -lock.json  npm dependencies
 ├── registry.js                ★ the asset folder names, the scene series + which series make the movie
 ├── studio.html                the studio page; also the page render.mjs paints frames in (?render)

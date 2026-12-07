@@ -1665,32 +1665,90 @@
     X.scale(popSc, popSc);
 
     const x0 = -bw / 2, y0 = -bh / 2, rad = 30;
-    const tx = clamp((ax - bx) / popSc, x0 + 38, x0 + bw - 38);
+    const cr = Math.min(rad, bw / 2, bh / 2);
+    const halfW = Math.min(16, Math.max(6, (bw - cr * 2 - 4) * 0.4));
+    const minTx = x0 + cr + halfW + 2, maxTx = x0 + bw - cr - halfW - 2;
+    const tx = minTx <= maxTx ? clamp((ax - bx) / popSc, minTx, maxTx) : x0 + bw * 0.5;
     const ty = (ay - by) / popSc;
     const tailDown = ty > 0;
-    const baseY = tailDown ? y0 + bh - 4 : y0 + 4;
+    const edgeY = tailDown ? y0 + bh : y0;
     const tipX = clamp((ax - bx) / popSc * 0.78, x0 - 44, x0 + bw + 44);
-    const tipY = tailDown ? Math.min(y0 + bh + 50, ty - 14) : Math.max(y0 - 50, ty + 14);
+    const tipY = tailDown
+      ? Math.max(edgeY + 16, Math.min(edgeY + 50, ty - 14))
+      : Math.min(edgeY - 16, Math.max(edgeY - 50, ty + 14));
+    const leftX = tx - halfW, rightX = tx + halfW;
+    const ctrlLX = tx - 4, ctrlLY = (edgeY + tipY) * 0.52;
+    const ctrlRX = tx + 12, ctrlRY = (edgeY + tipY) * 0.56;
 
+    const traceClayBubble = () => {
+      X.beginPath();
+      X.moveTo(x0 + cr, y0);
+      if (!tailDown) {
+        X.lineTo(leftX, y0);
+        X.quadraticCurveTo(ctrlLX, ctrlLY, tipX, tipY);
+        X.quadraticCurveTo(ctrlRX, ctrlRY, rightX, y0);
+      }
+      X.lineTo(x0 + bw - cr, y0);
+      X.arcTo(x0 + bw, y0, x0 + bw, y0 + cr, cr);
+      X.lineTo(x0 + bw, y0 + bh - cr);
+      X.arcTo(x0 + bw, y0 + bh, x0 + bw - cr, y0 + bh, cr);
+      if (tailDown) {
+        X.lineTo(rightX, y0 + bh);
+        X.quadraticCurveTo(ctrlRX, ctrlRY, tipX, tipY);
+        X.quadraticCurveTo(ctrlLX, ctrlLY, leftX, y0 + bh);
+      }
+      X.lineTo(x0 + cr, y0 + bh);
+      X.arcTo(x0, y0 + bh, x0, y0 + bh - cr, cr);
+      X.lineTo(x0, y0 + cr);
+      X.arcTo(x0, y0, x0 + cr, y0, cr);
+      X.closePath();
+    };
+
+    // Unified drop shadow + sculpted plasticine body & tail gradient fill
     X.save();
-    X.shadowColor = 'rgba(34, 18, 26, 0.22)';
-    X.shadowBlur = 10;
-    X.shadowOffsetY = 5;
-    const tg = X.createLinearGradient(tx - 16, baseY, tx + 16, tipY);
-    tg.addColorStop(0, '#F6EAD5');
-    tg.addColorStop(1, '#DFCBAE');
-    X.fillStyle = tg;
-    X.beginPath();
-    X.moveTo(tx - 15, baseY);
-    X.quadraticCurveTo(tx - 4, (baseY + tipY) * 0.52, tipX, tipY);
-    X.quadraticCurveTo(tx + 12, (baseY + tipY) * 0.56, tx + 16, baseY);
-    X.closePath();
+    X.shadowColor = 'rgba(34, 18, 26, 0.28)';
+    X.shadowBlur = 14;
+    X.shadowOffsetX = -3;
+    X.shadowOffsetY = 7;
+    traceClayBubble();
+    const bg = X.createLinearGradient(x0, Math.min(y0, tipY), x0 + bw * 0.25, Math.max(y0 + bh, tipY));
+    bg.addColorStop(0, '#FDF7EA');
+    bg.addColorStop(0.55, mixCol('#FDF7EA', '#E7D5BC', 0.42));
+    bg.addColorStop(1, '#E7D5BC');
+    X.fillStyle = bg;
     X.fill();
     X.restore();
 
-    drawClayPlaque(x0, y0, bw, bh, rad, {
-      topCol: '#FDF7EA', botCol: '#E7D5BC', borderCol: 'rgba(138, 102, 74, 0.45)', borderW: 2.4, bevelW: 5,
-    });
+    // Unified clipped inner bevel (satin highlight + warm clay underside rim)
+    X.save();
+    traceClayBubble();
+    X.clip();
+    X.lineWidth = 5;
+    X.lineJoin = 'round';
+    X.save();
+    X.translate(1.5, 1.5);
+    traceClayBubble();
+    X.strokeStyle = 'rgba(255, 252, 245, 0.78)';
+    X.stroke();
+    X.restore();
+    X.save();
+    X.translate(-2, -2);
+    traceClayBubble();
+    X.strokeStyle = 'rgba(134, 98, 68, 0.42)';
+    X.stroke();
+    X.restore();
+    X.restore();
+
+    // Unified subtle outer border (flows seamlessly around plaque and tail)
+    X.save();
+    traceClayBubble();
+    X.lineWidth = 2.4;
+    X.lineJoin = 'round';
+    X.lineCap = 'round';
+    X.strokeStyle = 'rgba(138, 102, 74, 0.45)';
+    X.stroke();
+    X.restore();
+
     drawClayPellet(x0 + 17, 0, 4.2, '#D9A64E');
     drawClayPellet(x0 + bw - 17, 0, 4.2, '#D9A64E');
 

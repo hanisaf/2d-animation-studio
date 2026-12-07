@@ -680,6 +680,22 @@ function sceneWavBlob(buffer) {
   return new Blob([bytes], { type: 'audio/wav' });
 }
 
+function muxEncodedAudio(muxer, chunk, meta, codec) {
+  const description = meta?.decoderConfig?.description;
+  if (codec === 'aac' && description) {
+    const bytes = ArrayBuffer.isView(description)
+      ? new Uint8Array(description.buffer, description.byteOffset, description.byteLength)
+      : new Uint8Array(description);
+    // Some AAC encoders return an ES descriptor (tag 0x03) where mp4-muxer expects
+    // a raw AudioSpecificConfig. Keep the muxer's AAC-LC config for the configured rate and channels.
+    if (bytes[0] === 0x03) {
+      muxer.addAudioChunk(chunk);
+      return;
+    }
+  }
+  muxer.addAudioChunk(chunk, meta);
+}
+
 // Encode a synthesized AudioBuffer as compressed AAC-in-M4A (or Opus-in-MP4) via WebCodecs + mp4-muxer (~12-16x smaller
 // than raw PCM WAV for standalone JavaScript exports). Falls back transparently to sceneWavBlob() if unsupported.
 async function sceneCompressedAudioBlob(buffer, bitrate = 128000) {
@@ -699,7 +715,7 @@ async function sceneCompressedAudioBlob(buffer, bitrate = 128000) {
       audio: { codec: aCfg.mux, numberOfChannels: ch, sampleRate: SR },
     });
     let encErr = null;
-    const aenc = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: e => { encErr = e; } });
+    const aenc = new AudioEncoder({ output: (chunk, meta) => muxEncodedAudio(muxer, chunk, meta, aCfg.mux), error: e => { encErr = e; } });
     aenc.configure(aCfg.cfg);
     const L = buffer.getChannelData(0), R = ch > 1 ? buffer.getChannelData(1) : L, len = buffer.length;
     for (let i = 0; i < len; i += 1024) {

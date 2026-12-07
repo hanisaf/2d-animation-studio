@@ -715,32 +715,41 @@
     const x0 = -bw / 2, y0 = -bh / 2, rad = 28;
 
     if (isShout) {
-      // Jagged comic shout burst + pointed zigzag tail toward Bertie!
-      const pts = jaggedBubblePts(bw, bh, 24);
-      // Drop shadow
+      // Jagged comic shout burst with unified spliced tail toward speaker (no border crossing the tail base)
+      const basePts = jaggedBubblePts(bw, bh, 24);
+      const rx = bw * 0.64, ry = bh * 0.70;
+      const tipX = clamp((ax - bx) / popSc * 0.78, -rx * 0.85, rx * 0.85);
+      const tipY = Math.min(ry * 1.15 + 95, Math.max(ry * 1.15 + 24, (ay - by) / popSc - 26));
+      const targetAng = Math.atan2(tipY / ry, tipX / rx);
+      let bestIdx = 0, bestDiff = Infinity;
+      for (let i = 0; i < basePts.length; i += 2) {
+        const a = (i / basePts.length) * Math.PI * 2;
+        const diff = Math.abs(Math.atan2(Math.sin(a - targetAng), Math.cos(a - targetAng)));
+        if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+      }
+      const n = basePts.length;
+      const vPrev = basePts[(bestIdx - 1 + n) % n];
+      const vNext = basePts[(bestIdx + 1) % n];
+      const midBase = [(vPrev[0] + vNext[0]) * 0.5, (vPrev[1] + vNext[1]) * 0.5];
+      const side1 = [lerp(lerp(vPrev[0], midBase[0], 0.35), tipX, 0.42), lerp(lerp(vPrev[1], midBase[1], 0.35), tipY, 0.42)];
+      const side2 = [lerp(lerp(vNext[0], midBase[0], 0.35), tipX, 0.42), lerp(lerp(vNext[1], midBase[1], 0.35), tipY, 0.42)];
+      const pts = [
+        ...basePts.slice(0, bestIdx),
+        side1, [tipX, tipY], side2,
+        ...basePts.slice(bestIdx + 1),
+      ];
+
+      // Unified drop shadow
       X.save();
       X.translate(7, 10);
       shape(pts, { fill: 'rgba(54, 24, 38, 0.24)', stroke: null, closed: true });
       X.restore();
 
-      // Jagged tail toward speaker
-      const tipX = clamp((ax - bx) / popSc * 0.68, -bw * 0.45, bw * 0.45);
-      const tipY = Math.min(bh * 0.62 + 95, (ay - by) / popSc - 26);
-      const tBaseX = clamp(tipX * 0.72, -bw * 0.34, bw * 0.34);
-      const tBaseY = bh * 0.42;
-      shape([
-        [tBaseX - 24, tBaseY],
-        [tBaseX - 6, (tBaseY + tipY) * 0.54],
-        [tipX, tipY],
-        [tBaseX + 18, (tBaseY + tipY) * 0.48],
-        [tBaseX + 26, tBaseY],
-      ], { fill: '#FDE8B4', stroke: INK, lwPx: 3.8, closed: true });
-
-      const bg = X.createLinearGradient(0, -bh * 0.65, 0, bh * 0.65);
+      const bg = X.createLinearGradient(0, -bh * 0.65, 0, Math.max(bh * 0.65, tipY));
       bg.addColorStop(0, '#FFFBF0');
       bg.addColorStop(1, '#FDE7B2');
       shape(pts, { fill: bg, stroke: INK, lwPx: 4.0, closed: true });
-      // Sketchy double contour pass
+      // Sketchy double contour pass (follows unified burst + tail)
       X.save();
       X.globalAlpha *= 0.34;
       X.scale(0.97, 0.96);
@@ -751,28 +760,90 @@
       bg.addColorStop(0, '#FFFDF7');
       bg.addColorStop(1, '#F7EEDB');
 
-      rrect(x0 + 5, y0 + 8, bw, bh, rad, { fill: 'rgba(54, 28, 42, 0.18)' });
-
-      const tx = clamp((ax - bx) / popSc, x0 + 34, x0 + bw - 34);
+      const cr = Math.min(rad, bw / 2, bh / 2);
+      const halfW = Math.min(15, Math.max(6, (bw - cr * 2 - 4) * 0.4));
+      const minTx = x0 + cr + halfW + 2, maxTx = x0 + bw - cr - halfW - 2;
+      const tx = minTx <= maxTx ? clamp((ax - bx) / popSc, minTx, maxTx) : x0 + bw * 0.5;
       const ty = (ay - by) / popSc;
       const tailDown = ty > 0;
-      const baseY = tailDown ? y0 + bh - 3 : y0 + 3;
+      const edgeY = tailDown ? y0 + bh : y0;
       const tipX = clamp((ax - bx) / popSc * 0.78, x0 - 46, x0 + bw + 46);
-      const tipY = tailDown ? Math.min(y0 + bh + 54, ty - 14) : Math.max(y0 - 54, ty + 14);
+      const tipY = tailDown
+        ? Math.max(edgeY + 16, Math.min(edgeY + 54, ty - 14))
+        : Math.min(edgeY - 16, Math.max(edgeY - 54, ty + 14));
+      const tail = {
+        down: tailDown,
+        leftX: tx - halfW,
+        rightX: tx + halfW,
+        ctrlLX: tx - 3,
+        ctrlLY: (edgeY + tipY) * 0.52,
+        ctrlRX: tx + 12,
+        ctrlRY: (edgeY + tipY) * 0.56,
+        tipX,
+        tipY,
+      };
+      const traceBubble = (x, y, w, h, r, tl) => {
+        const rr = Math.min(r, w / 2, h / 2);
+        X.beginPath();
+        X.moveTo(x + rr, y);
+        if (tl && !tl.down) {
+          X.lineTo(tl.leftX, y);
+          X.quadraticCurveTo(tl.ctrlLX, tl.ctrlLY, tl.tipX, tl.tipY);
+          X.quadraticCurveTo(tl.ctrlRX, tl.ctrlRY, tl.rightX, y);
+        }
+        X.lineTo(x + w - rr, y);
+        X.arcTo(x + w, y, x + w, y + rr, rr);
+        X.lineTo(x + w, y + h - rr);
+        X.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+        if (tl && tl.down) {
+          X.lineTo(tl.rightX, y + h);
+          X.quadraticCurveTo(tl.ctrlRX, tl.ctrlRY, tl.tipX, tl.tipY);
+          X.quadraticCurveTo(tl.ctrlLX, tl.ctrlLY, tl.leftX, y + h);
+        }
+        X.lineTo(x + rr, y + h);
+        X.arcTo(x, y + h, x, y + h - rr, rr);
+        X.lineTo(x, y + rr);
+        X.arcTo(x, y, x + rr, y, rr);
+        X.closePath();
+      };
 
-      X.fillStyle = '#F7EEDB';
+      // Unified drop shadow (body + tail)
+      X.save();
+      X.translate(5, 8);
+      traceBubble(x0, y0, bw, bh, rad, tail);
+      X.fillStyle = 'rgba(54, 28, 42, 0.18)';
+      X.fill();
+      X.restore();
+
+      // Single unified fill + outer ink outline (no border crossing the tail base)
+      traceBubble(x0, y0, bw, bh, rad, tail);
+      X.fillStyle = bg;
+      X.fill();
       X.strokeStyle = INK;
       X.lineWidth = 2.8;
       X.lineJoin = 'round';
-      X.beginPath();
-      X.moveTo(tx - 14, baseY);
-      X.quadraticCurveTo(tx - 3, (baseY + tipY) * 0.52, tipX, tipY);
-      X.quadraticCurveTo(tx + 12, (baseY + tipY) * 0.56, tx + 15, baseY);
-      X.closePath(); X.fill(); X.stroke();
+      X.lineCap = 'round';
+      X.stroke();
 
-      sketchCard(x0, y0, bw, bh, rad, { fill: bg, stroke: INK, lwPx: 2.8 });
-      X.fillStyle = '#F8F0DF';
-      X.fillRect(tx - 15, tailDown ? baseY - 6 : baseY - 1, 32, 8);
+      // Subtle inset sketchy double contour following the unified silhouette
+      X.save();
+      X.globalAlpha *= 0.36;
+      traceBubble(x0 + 2, y0 + 1.5, bw - 4, bh - 3, Math.max(4, rad - 2), {
+        down: tailDown,
+        leftX: tail.leftX + 1.5,
+        rightX: tail.rightX - 1.5,
+        ctrlLX: tail.ctrlLX + 1,
+        ctrlLY: tail.ctrlLY + (tailDown ? -1.5 : 1.5),
+        ctrlRX: tail.ctrlRX - 1,
+        ctrlRY: tail.ctrlRY + (tailDown ? -1.5 : 1.5),
+        tipX: lerp(tx, tipX, 0.9),
+        tipY: lerp(edgeY, tipY, 0.9),
+      });
+      X.strokeStyle = INK;
+      X.lineWidth = 1.4;
+      X.lineJoin = 'round';
+      X.stroke();
+      X.restore();
     }
 
     X.textBaseline = 'middle';
