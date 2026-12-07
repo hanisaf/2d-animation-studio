@@ -140,6 +140,8 @@ JesterFester/
 │   ├── core.js                canvas globals, math, timing, jitter, shapes, IK, 2D camera, overlays, SFX, iris, layers, measure
 │   ├── persp.js               3D one-point perspective camera for sets
 │   ├── callout.js             speech / shout / thought / whisper / robot bubbles + lip-flap
+│   ├── intro.js               reusable Classic & Storybook studio intro engine + music scores
+│   ├── transitions.js         deterministic shot transitions: storybook page flip, page curl, comic book page, dissolve, fade
 │   ├── series.js              scene series: series(), expandSeries() (shared with scripts/registry.mjs)
 │   ├── timeline.js            scene registry, CHARACTERS/LOCATIONS registries, paintFrame/drawFrame, grain
 │   └── showcase.js            model sheets, character views, location views (used by the studio + test scenes)
@@ -181,7 +183,7 @@ JesterFester/
 ```
 render.mjs ──launches──▶ headless Chrome ──opens──▶ studio.html?render&scene=<id>
                                                   │
-     loads in order:  engine/core.js → persp.js → callout.js → timeline.js → showcase.js → series.js → registry.js
+     loads in order:  engine/core.js → persp.js → callout.js → intro.js → transitions.js → timeline.js → showcase.js → series.js → registry.js
                       → every scenes/<series>/series.js (the scene lists), then
                       → for every folder in registry.js: <folder>/asset.js (the manifest), then the files it lists
                         characters → locations → scenes  (each registers itself / calls scene({...}))
@@ -239,7 +241,7 @@ Run from the project root. `--scene` defaults to the first entry of `REGISTRY.mo
 | `--scene=<id> --build` | `--frames` then `--encode` | same |
 | `--movie [--skip-build]` | Builds every scene in `REGISTRY.movie` (or re-encodes existing frames with `--skip-build`) and joins them | `out/movie.mp4` |
 
-Global options: `--chrome=<path>` (or `CHROME=`), `--fps=<n>` (overrides the scene's fps), `--workers=<n>` (default: CPU cores − 2, capped at 8), and the `FFMPEG=<path>` environment variable.
+Global options: `--chrome=<path>` (or `CHROME=`), `--fps=<n>` (overrides the scene's fps), `--workers=<n>` (default: CPU cores − 2, capped at 8), `--transition=storybook|page-curl|comic|dissolve|fade|cut` / `--no-transition`, `--transition-dur=<sec>`, `--transition-dir=ltr|rtl`, `--transition-grid=2x1|2x2|3x2|2x3|4x2|3x3`, and the `FFMPEG=<path>` environment variable.
 
 **Consecutive-frame sheet** (for checking motion around a hit):
 
@@ -273,6 +275,7 @@ The sidebar lists every asset from `registry.js`:
 
 **🎬 Scenes**, grouped by category and series (movie scenes numbered)
 - A **shot timeline**: one block per shot, labelled with the shot function's name. Click one to jump to its start; the playing shot is highlighted.
+- **Shot transitions**: choose `Off (Hard cut)`, `Storybook page flip`, `Page curl (Corner)`, `Comic book page`, `Cross-dissolve`, or `Warm fade`, plus **pace** (`Brisk · 0.80 s`, `Storybook · 1.10 s`, `Comic · 1.30 s`, `Relaxed · 1.60 s`), **grid** (`2×1`, `2×2`, `3×2`, `2×3`, `4×2`, `3×3` when Comic book page is active), and turn/reading **dir** (`ltr` / `rtl`). Active choices are preserved in **Copy play link**, MP4 export, and standalone JavaScript export.
 - A scrubber, ⏮ ◀︎ ▶ ▶︎ ⏭, speed (¼× – 2×) and loop. The readout shows time, frame number, the shot and the time inside the shot.
 - **Audio preview**: if the scene's `audio` file exists, it plays in sync (the header shows `audio: ♪ …` or `none yet`).
 - **⬇ Export scene MP4** exports the open scene. **Movie composer** lets you add any registered scene, set in/out points, move clips up or down, remove clips, preview the cut, and export only that composition. The composition is saved in this browser. **Load registry order** starts from `REGISTRY.movie` when wanted. Exports include a quality preset, a progress bar with an ETA, and **Cancel**.
@@ -318,6 +321,18 @@ scene({ id, title, duration, fps: 24, bpm: 100, audio: 'scenes/<series>/<id>/aud
 ```
 
 A shot is `fn(t, lt, dur)`. `t` is scene time, `lt` is the time since the shot started and `dur` is the shot length. The shot paints the **entire** frame. A cut happens at each shot's start time. For one continuous camera move across several shots, give them the same camera function of `t` (scene 01's `camA` spans 0–14 s across two shots).
+
+To replace hard cuts with animated **shot transitions** (`engine/transitions.js`), add `transition` to `scene({...})` (or override a single cut with a third tuple element `[t0, fn, { transition: ... }]`):
+
+```js
+scene({
+  transition: { type: 'storybook', dur: 1.10, direction: 'ltr', sound: true },
+  // or: transition: { type: 'comic', dur: 1.30, grid: '3x2', direction: 'ltr' }
+  shots: [[0, shotA], [7.5, shotB], [15.0, shotC, { transition: false }]],
+});
+```
+
+Available types: `storybook` (3D open hardcover page flip across a center spine), `page-curl` (diagonal corner peel with warm parchment back and artwork bleed-through), `comic` (zoom out onto a multi-panel comic book page with `PAGE X / N` header and neighboring shot art, glide across the gutter or 2-page spread, and zoom into the next shot), `dissolve`, and `fade`. When `sound` is enabled (default for `storybook`, `page-curl`, and `comic`), `studio/music.js` synthesizes matching paper-turn or comic zoom-swoosh SFX automatically. When a scene also has a prepended studio `intro`, an active shot transition automatically takes over the `intro → shot 0` boundary (unless `skipIntro: true`).
 
 ### 6.3 World, sets and the perspective camera
 
@@ -459,6 +474,9 @@ jester(..., { mouth: lipFlap(t, said.talking, 'grin') });
 | `drawFrame(t, sc = SCENE)` | paints one complete scene frame (see §4) |
 | `paintFrame(t, fn)` | paints one complete frame with any painter `fn(t)`, with the same reset / grain / overlays as scenes (the studio's character and location views use it) |
 | `shotAt(scene, t)` | `{ index, t0, end, fn }` for the shot playing at t |
+| `SHOT_TRANSITIONS`, `COMIC_GRID_PRESETS` (`engine/transitions.js`) | catalog of available shot transitions and comic grid presets (`2x1`–`3x3`) |
+| `applySceneTransition(def, opt)`, `normalizeSceneTransition(opt)` | idempotently configure or toggle a scene's shot transitions (`storybook`, `page-curl`, `comic`, `dissolve`, `fade`, or `false`) |
+| `sceneTransitionEvents(sc)`, `clearTransitionCache()` | list resolved transition timings for audio/UI; clear cached outgoing frames & comic panel thumbnails |
 
 ### 7.7 Showcase (`engine/showcase.js`) and in-browser export (`studio/export.js`)
 

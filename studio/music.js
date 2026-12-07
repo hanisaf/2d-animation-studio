@@ -2,10 +2,22 @@
 // One OfflineAudioContext render supplies studio playback and both video exporters.
 const SCENE_AUDIO_CACHE = new Map();
 
+function _scenePageTurnEvents(sc) {
+  if (!sc || typeof sceneTransitionEvents !== 'function') return [];
+  return sceneTransitionEvents(sc)
+    .filter(ev => ev.cfg.sound && (ev.cfg.type === 'storybook' || ev.cfg.type === 'page-curl' || ev.cfg.type === 'comic'))
+    .map(ev => ({ at: ev.at, dur: ev.dur, dir: ev.cfg.direction === 'rtl' ? -1 : 1, kind: ev.cfg.type }));
+}
+function sceneHasSynthesizedAudio(sc) {
+  return Boolean(sc && (sc.music || sc.dialogue?.length || sc.introMusic || _scenePageTurnEvents(sc).length));
+}
+
 function synthesizeSceneAudio(sc, sampleRate = 48000) {
-  if (!sc.music && !sc.dialogue?.length && !sc.introMusic) return Promise.resolve(null);
+  if (!sceneHasSynthesizedAudio(sc)) return Promise.resolve(null);
   const introKey = sc.introConfig ? `:intro=${sc.introConfig.style}:${sc.introConfig.tune || 'oriental'}:${sc.introConfig.dur}:${sc.introConfig.showTitle ? 't' : 'c'}` : '';
-  const key = `${sc.id}:${sampleRate}:${sc.duration}${introKey}`;
+  const tr = sc.transitionConfig;
+  const transKey = tr ? `:tr=${tr.type}:${tr.dur}:${tr.sound ? 1 : 0}:${tr.direction}:${tr.skipIntro ? 1 : 0}` : '';
+  const key = `${sc.id}:${sampleRate}:${sc.duration}${introKey}${transKey}`;
   if (!SCENE_AUDIO_CACHE.has(key)) SCENE_AUDIO_CACHE.set(key, buildSceneAudio(sc, sampleRate).catch(e => { SCENE_AUDIO_CACHE.delete(key); throw e; }));
   return SCENE_AUDIO_CACHE.get(key);
 }
@@ -13,15 +25,17 @@ function synthesizeSceneAudio(sc, sampleRate = 48000) {
 // Bound the active oscillator graph for long lessons. Overlap retains note releases
 // across joins; each section keeps the original music phase and dialogue seeds.
 async function buildSceneAudio(sc, sampleRate) {
+  const allPageTurns = sc._pageTurns ?? _scenePageTurnEvents(sc);
   if (sc.introOffset > 0) {
     const totalLen = Math.ceil(sc.duration * sampleRate);
     const introSamples = Math.min(totalLen, Math.round(sc.introOffset * sampleRate));
     const output = new AudioBuffer({ numberOfChannels: 2, length: totalLen, sampleRate });
-    const hasBody = (sc.duration - sc.introOffset) > 0.01 && Boolean(sc.music || sc.dialogue?.length);
+    const bodyPageTurns = allPageTurns.filter(ev => ev.at >= sc.introOffset - 0.01).map(ev => ({ ...ev, at: Math.max(0, ev.at - sc.introOffset) }));
+    const hasBody = (sc.duration - sc.introOffset) > 0.01 && Boolean(sc.music || sc.dialogue?.length || bodyPageTurns.length);
     if (sc.introMusic && introSamples > 0) {
       // Allow the final harp/chime shimmer to ring smoothly across the visual dissolve into the main scene.
       const tailSec = hasBody ? Math.min(0.9, sc.duration - sc.introOffset) : 0;
-      const introBuf = await buildSceneAudioChunk({ id: `${sc.id}:intro`, duration: sc.introOffset + tailSec, music: sc.introMusic, dialogue: [] }, sampleRate, 0);
+      const introBuf = await buildSceneAudioChunk({ id: `${sc.id}:intro`, duration: sc.introOffset + tailSec, music: sc.introMusic, dialogue: [], _pageTurns: [] }, sampleRate, 0);
       const copyLen = Math.min(totalLen, introBuf.length);
       const fadeStart = Math.max(0, Math.round((sc.introOffset - (hasBody ? 0.45 : 0.35)) * sampleRate));
       const fadeLen = Math.max(1, copyLen - fadeStart);
@@ -36,7 +50,7 @@ async function buildSceneAudio(sc, sampleRate) {
     }
     const bodyDur = sc.duration - sc.introOffset;
     if (hasBody) {
-      const bodyBuf = await buildSceneAudio({ ...sc, duration: bodyDur, introOffset: 0, introMusic: null }, sampleRate);
+      const bodyBuf = await buildSceneAudio({ ...sc, duration: bodyDur, introOffset: 0, introMusic: null, _pageTurns: bodyPageTurns }, sampleRate);
       const copyLen = Math.min(totalLen - introSamples, bodyBuf.length);
       const easeInSamples = Math.min(copyLen, Math.round(0.22 * sampleRate));
       if (copyLen > 0) {
@@ -51,7 +65,7 @@ async function buildSceneAudio(sc, sampleRate) {
     }
     return output;
   }
-  if (sc.duration <= 16) return buildSceneAudioChunk(sc, sampleRate);
+  if (sc.duration <= 16) return buildSceneAudioChunk({ ...sc, _pageTurns: allPageTurns }, sampleRate);
   const output = new AudioBuffer({ numberOfChannels: 2, length: Math.ceil(sc.duration * sampleRate), sampleRate });
   const overlap = Math.max(2, 60 / (sc.music?.bpm || 100) * 1.25);
   const dialogue = [...(sc.dialogue || [])].sort((a, b) => a.at - b.at).map((line, audioIndex) => ({ ...line, audioIndex }));
@@ -67,6 +81,7 @@ async function buildSceneAudio(sc, sampleRate) {
         cues: (sc.music.cues || []).filter(cue => cue.at >= offset && cue.at < end).map(cue => ({ ...cue, at: cue.at - offset })) };
     }
     const part = { ...sc, duration: end - offset, music,
+      _pageTurns: allPageTurns.filter(ev => ev.at + ev.dur > offset && ev.at < end).map(ev => ({ ...ev, at: ev.at - offset })),
       dialogue: dialogue.filter(line => {
         const clip = typeof voiceClipFor === 'function' ? voiceClipFor(sc.id, line) : null;
         const dur = clip ? clip.dur : line.text.replace(/\*/g, '').length / (line.cps ?? 18);
@@ -80,11 +95,141 @@ async function buildSceneAudio(sc, sampleRate) {
 
 async function buildSceneAudioChunk(sc, sampleRate, musicOffset = 0) {
   const ctx = new OfflineAudioContext(2, Math.ceil(sc.duration * sampleRate), sampleRate);
-  const master = ctx.createGain(), musicBus = ctx.createGain(), voiceBus = ctx.createGain(), limiter = ctx.createDynamicsCompressor();
+  const master = ctx.createGain(), musicBus = ctx.createGain(), voiceBus = ctx.createGain(), sfxBus = ctx.createGain(), limiter = ctx.createDynamicsCompressor();
   master.gain.value = 1.8;
   limiter.threshold.value = -9; limiter.knee.value = 8; limiter.ratio.value = 5;
   master.connect(limiter).connect(ctx.destination);
-  musicBus.connect(master); voiceBus.connect(master);
+  musicBus.connect(master); voiceBus.connect(master); sfxBus.connect(master);
+
+  // Realistic, warm deterministic storybook paper-turn SFX (soft page lift -> silky air sweep -> cozy page settle).
+  let sharedNoise = null;
+  function getSharedNoise() {
+    if (!sharedNoise) {
+      sharedNoise = ctx.createBuffer(1, sampleRate, sampleRate);
+      const d = sharedNoise.getChannelData(0), r = mulberry(24);
+      for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1;
+    }
+    return sharedNoise;
+  }
+  function pageTurnSfx(at, dur = 1.10, dir = 1, level = 1) {
+    if (at < 0 || at >= sc.duration) return;
+    const t0 = at;
+    const turnDur = Math.max(0.32, Math.min(1.55, dur * 0.86));
+    const end = Math.min(sc.duration, t0 + turnDur);
+    if (end <= t0 + 0.08) return;
+    const buf = getSharedNoise();
+
+    // 1. Silky mid-band paper air sweep panning smoothly across the open book
+    const sw = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), env = ctx.createGain(), pan = ctx.createStereoPanner();
+    sw.buffer = buf; sw.loop = true;
+    bp.type = 'bandpass'; bp.Q.value = 1.15;
+    const mid = t0 + (end - t0) * 0.44;
+    bp.frequency.setValueAtTime(540, t0);
+    bp.frequency.exponentialRampToValueAtTime(1480, mid);
+    bp.frequency.exponentialRampToValueAtTime(420, end);
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.linearRampToValueAtTime(0.115 * level, Math.min(end, t0 + (end - t0) * 0.28));
+    env.gain.exponentialRampToValueAtTime(0.055 * level, Math.min(end, t0 + (end - t0) * 0.68));
+    env.gain.exponentialRampToValueAtTime(0.0001, end);
+    pan.pan.setValueAtTime(0.28 * dir, t0);
+    pan.pan.linearRampToValueAtTime(-0.28 * dir, end);
+    sw.connect(bp).connect(env).connect(pan).connect(sfxBus);
+    sw.start(t0, hash(at * 37.3 + 1.1) * 0.7); sw.stop(end);
+
+    // 2. Delicate crisp cotton-paper rustle / lift shimmer
+    const cr = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), cEnv = ctx.createGain(), cPan = ctx.createStereoPanner();
+    cr.buffer = buf; cr.loop = true;
+    hp.type = 'bandpass'; hp.Q.value = 1.85;
+    hp.frequency.setValueAtTime(2400, t0);
+    hp.frequency.exponentialRampToValueAtTime(3800, mid);
+    hp.frequency.exponentialRampToValueAtTime(1900, end);
+    cEnv.gain.setValueAtTime(0.0001, t0);
+    cEnv.gain.linearRampToValueAtTime(0.048 * level, Math.min(end, t0 + (end - t0) * 0.22));
+    cEnv.gain.exponentialRampToValueAtTime(0.022 * level, Math.min(end, t0 + (end - t0) * 0.60));
+    cEnv.gain.exponentialRampToValueAtTime(0.0001, end);
+    cPan.pan.setValueAtTime(0.32 * dir, t0);
+    cPan.pan.linearRampToValueAtTime(-0.24 * dir, end);
+    cr.connect(hp).connect(cEnv).connect(cPan).connect(sfxBus);
+    cr.start(t0, hash(at * 83.1 + 4.7) * 0.7); cr.stop(end);
+
+    // 3. Cozy soft page-settle pat as the sheet lands on the left stack
+    const setAt = Math.min(sc.duration - 0.02, t0 + (end - t0) * 0.74);
+    const setEnd = Math.min(sc.duration, setAt + 0.14);
+    if (setEnd > setAt + 0.02) {
+      const st = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), sEnv = ctx.createGain(), sPan = ctx.createStereoPanner();
+      st.buffer = buf;
+      lp.type = 'lowpass'; lp.frequency.setValueAtTime(640, setAt); lp.frequency.exponentialRampToValueAtTime(220, setEnd);
+      sEnv.gain.setValueAtTime(0.0001, setAt);
+      sEnv.gain.linearRampToValueAtTime(0.075 * level, Math.min(setEnd, setAt + 0.018));
+      sEnv.gain.exponentialRampToValueAtTime(0.0001, setEnd);
+      sPan.pan.value = -0.26 * dir;
+      st.connect(lp).connect(sEnv).connect(sPan).connect(sfxBus);
+      st.start(setAt, hash(at * 51.9 + 9.2) * 0.7); st.stop(setEnd);
+    }
+  }
+  // Playful comic-page camera zoom-out -> glide -> zoom-in swoosh + subtle paper snap.
+  function comicZoomSfx(at, dur = 1.30, dir = 1, level = 0.85) {
+    if (at < 0 || at >= sc.duration) return;
+    const t0 = at;
+    const end = Math.min(sc.duration, t0 + Math.max(0.45, Math.min(1.75, dur)));
+    const span = end - t0;
+    if (span <= 0.14) return;
+    const buf = getSharedNoise();
+
+    // 1. Airy zoom-out swoosh (first ~38%)
+    const zOutEnd = Math.min(end, t0 + span * 0.40);
+    const s1 = ctx.createBufferSource(), f1 = ctx.createBiquadFilter(), e1 = ctx.createGain(), p1 = ctx.createStereoPanner();
+    s1.buffer = buf; s1.loop = true;
+    f1.type = 'bandpass'; f1.Q.value = 1.35;
+    f1.frequency.setValueAtTime(1450, t0);
+    f1.frequency.exponentialRampToValueAtTime(480, zOutEnd);
+    e1.gain.setValueAtTime(0.0001, t0);
+    e1.gain.linearRampToValueAtTime(0.095 * level, Math.min(zOutEnd, t0 + span * 0.12));
+    e1.gain.exponentialRampToValueAtTime(0.0001, zOutEnd);
+    p1.pan.setValueAtTime(-0.18 * dir, t0);
+    p1.pan.linearRampToValueAtTime(0, zOutEnd);
+    s1.connect(f1).connect(e1).connect(p1).connect(sfxBus);
+    s1.start(t0, hash(at * 29.7 + 2.3) * 0.7); s1.stop(zOutEnd);
+
+    // 2. Crisp paper flick at mid-page glide (~46%)
+    const midAt = t0 + span * 0.44;
+    const midEnd = Math.min(end, midAt + 0.12);
+    if (midEnd > midAt + 0.02) {
+      const s2 = ctx.createBufferSource(), f2 = ctx.createBiquadFilter(), e2 = ctx.createGain();
+      s2.buffer = buf;
+      f2.type = 'bandpass'; f2.Q.value = 2.0;
+      f2.frequency.setValueAtTime(2200, midAt);
+      f2.frequency.exponentialRampToValueAtTime(3200, midEnd);
+      e2.gain.setValueAtTime(0.0001, midAt);
+      e2.gain.linearRampToValueAtTime(0.045 * level, Math.min(midEnd, midAt + 0.02));
+      e2.gain.exponentialRampToValueAtTime(0.0001, midEnd);
+      s2.connect(f2).connect(e2).connect(sfxBus);
+      s2.start(midAt, hash(at * 67.3 + 5.1) * 0.7); s2.stop(midEnd);
+    }
+
+    // 3. Rising zoom-in whoosh into the new panel (last ~38%)
+    const zInAt = t0 + span * 0.60;
+    if (end > zInAt + 0.06) {
+      const s3 = ctx.createBufferSource(), f3 = ctx.createBiquadFilter(), e3 = ctx.createGain(), p3 = ctx.createStereoPanner();
+      s3.buffer = buf; s3.loop = true;
+      f3.type = 'bandpass'; f3.Q.value = 1.3;
+      f3.frequency.setValueAtTime(520, zInAt);
+      f3.frequency.exponentialRampToValueAtTime(1620, end);
+      e3.gain.setValueAtTime(0.0001, zInAt);
+      e3.gain.linearRampToValueAtTime(0.095 * level, Math.min(end, zInAt + (end - zInAt) * 0.52));
+      e3.gain.exponentialRampToValueAtTime(0.0001, end);
+      p3.pan.setValueAtTime(0, zInAt);
+      p3.pan.linearRampToValueAtTime(0.18 * dir, end);
+      s3.connect(f3).connect(e3).connect(p3).connect(sfxBus);
+      s3.start(zInAt, hash(at * 43.9 + 8.7) * 0.7); s3.stop(end);
+    }
+  }
+  for (const pt of sc._pageTurns || []) {
+    if (pt.at >= 0 && pt.at < sc.duration) {
+      if (pt.kind === 'comic') comicZoomSfx(pt.at, pt.dur, pt.dir ?? 1);
+      else pageTurnSfx(pt.at, pt.dur, pt.dir ?? 1, pt.kind === 'page-curl' ? 0.92 : 1.0);
+    }
+  }
 
   if (sc.music) {
     const score = sc.music;

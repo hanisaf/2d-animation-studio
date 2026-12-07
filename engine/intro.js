@@ -1788,16 +1788,17 @@ function applySceneIntro(def, opt) {
   if (!def._base) {
     def._base = {
       duration: def.duration,
-      shots: def.shots.map(([t0, fn]) => [t0, fn]),
+      shots: def.shots.map(s => [...s]),
       drawFooter: def.drawFooter,
       intro: def.intro,
     };
   }
   const base = def._base;
   const cfg = normalizeStudioIntro(opt, def);
+  if (typeof clearTransitionCache === 'function') clearTransitionCache();
   if (!cfg) {
     def.duration = base.duration;
-    def.shots = base.shots.map(([t0, fn]) => [t0, fn]);
+    def.shots = base.shots.map(s => [...s]);
     def.drawFooter = base.drawFooter;
     def.introOffset = 0;
     def.introMusic = null;
@@ -1809,24 +1810,29 @@ function applySceneIntro(def, opt) {
   const firstShotFn = firstShot ? firstShot[1] : null;
   const firstShotDur = base.shots.length > 1 ? (base.shots[1][0] - firstShot[0]) : base.duration;
   const introShot = function studioIntro(t, lt, dur) {
-    drawStudioIntro(t, lt, dur, cfg, firstShotFn, firstShotDur);
+    const handledByPageFlip = typeof sceneTransitionHandlesIntro === 'function' && sceneTransitionHandlesIntro(def);
+    if (handledByPageFlip) {
+      drawStudioIntro(t, lt, dur, { ...cfg, transition: 'none', irisOut: false }, null, firstShotDur);
+    } else {
+      drawStudioIntro(t, lt, dur, cfg, firstShotFn, firstShotDur);
+    }
   };
   const useIrisIn = cfg.transition === 'iris' && cfg.irisOut;
   const isStory = cfg.style === 'storybook';
-  const shiftedShots = base.shots.map(([t0, fn], idx) => {
+  const shiftedShots = base.shots.map(([t0, fn, ...rest], idx) => {
     const wrapped = function (t, lt, dur) {
       const savedT = T;
       T = t - offset;
       let res;
       try { res = fn(t - offset, lt, dur); } finally { T = savedT; }
-      if (idx === 0 && useIrisIn && lt < 0.72) {
+      if (idx === 0 && useIrisIn && lt < 0.72 && !(typeof sceneTransitionHandlesIntro === 'function' && sceneTransitionHandlesIntro(def))) {
         const k = easeOut(seg(lt, 0.04, 0.70));
         iris(W / 2, H / 2, k * 1220, isStory ? '#20101B' : '#120810');
       }
       return res;
     };
     try { Object.defineProperty(wrapped, 'name', { value: fn.name || 'shot' }); } catch {}
-    return [t0 + offset, wrapped];
+    return [t0 + offset, wrapped, ...rest];
   });
   def.shots = [[0, introShot], ...shiftedShots];
   def.duration = +(base.duration + offset).toFixed(4);

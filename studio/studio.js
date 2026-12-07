@@ -76,6 +76,32 @@
   let introSubtitleQuery = q.has('subtitle') ? q.get('subtitle') : undefined;
   let introTuneQuery = q.has('introTune') ? q.get('introTune') : (q.has('tune') ? q.get('tune') : undefined);
   let introDurQuery = q.has('introDur') && Number.isFinite(+q.get('introDur')) ? +q.get('introDur') : undefined;
+  let transQuery = q.has('transition') ? q.get('transition') : undefined;
+  let transDurQuery = q.has('transitionDur') && Number.isFinite(+q.get('transitionDur')) ? +q.get('transitionDur') : undefined;
+  let transDirQuery = q.has('transitionDir') ? q.get('transitionDir') : undefined;
+  let transGridQuery = q.has('transitionGrid') ? q.get('transitionGrid') : undefined;
+  const applyTransitionOverride = sc => {
+    if (!sc || typeof applySceneTransition !== 'function') return sc;
+    if (transQuery !== undefined) {
+      const s = String(transQuery).toLowerCase().trim();
+      if (!s || s === '0' || s === 'false' || s === 'off' || s === 'none' || s === 'cut') return applySceneTransition(sc, false);
+      const base = sc.transitionConfig ? { ...sc.transitionConfig } : {};
+      const next = { ...base, type: s };
+      if (transDurQuery !== undefined) next.dur = transDurQuery;
+      else if (base.type && base.type !== s) delete next.dur;
+      if (transDirQuery !== undefined) next.direction = transDirQuery;
+      if (transGridQuery !== undefined) next.grid = transGridQuery;
+      return applySceneTransition(sc, next);
+    }
+    if (transDurQuery !== undefined || transDirQuery !== undefined || transGridQuery !== undefined) {
+      const base = sc.transitionConfig ? { ...sc.transitionConfig } : { type: transGridQuery ? 'comic' : 'storybook' };
+      if (transDurQuery !== undefined) base.dur = transDurQuery;
+      if (transDirQuery !== undefined) base.direction = transDirQuery;
+      if (transGridQuery !== undefined) base.grid = transGridQuery;
+      return applySceneTransition(sc, base);
+    }
+    return sc;
+  };
   const applyIntroOverride = sc => {
     if (!sc) return sc;
     if (sc.isIntroScene) {
@@ -122,12 +148,12 @@
     if (q.has('comic') && ASSETS.comic[q.get('comic')]) {
       ACTIVE_COMIC = await requireComic(q.get('comic'));
     } else {
-      await requireScene(first); applyIntroOverride(SCENES[first]); useScene(first);
+      await requireScene(first); applyIntroOverride(SCENES[first]); applyTransitionOverride(SCENES[first]); useScene(first);
     }
   }
   window.setScene = async id => {
     if (!ASSETS.scene[id]) throw new Error('unknown scene ' + id);
-    await requireScene(id); applyIntroOverride(SCENES[id]); useScene(id);
+    await requireScene(id); applyIntroOverride(SCENES[id]); applyTransitionOverride(SCENES[id]); useScene(id);
     const ch = typeof sceneCanvasHeight === 'function' ? sceneCanvasHeight(SCENE) : H;
     if (canvas.width !== W || canvas.height !== ch) { canvas.width = W; canvas.height = ch; X = canvas.getContext('2d'); if (typeof _trackCtx === 'function') _trackCtx(X); }
     return sceneInfo();
@@ -178,7 +204,7 @@
     if (!res.ok) throw new Error('upload failed: HTTP ' + res.status);
   };
   window.setFx = setFx; window.loadAsset = loadAsset; window.requireScene = requireScene; window.requireComic = requireComic; window.loadAll = loadAll;
-  window.sceneInfo = () => ({ id: SCENE.id, title: SCENE.title, duration: SCENE.duration, fps: SCENE.fps, audio: SCENE.audio || null, synthesizedAudio: !!(SCENE.music || SCENE.dialogue?.length || SCENE.introMusic) });
+  window.sceneInfo = () => ({ id: SCENE.id, title: SCENE.title, duration: SCENE.duration, fps: SCENE.fps, audio: SCENE.audio || null, synthesizedAudio: typeof sceneHasSynthesizedAudio === 'function' ? sceneHasSynthesizedAudio(SCENE) : !!(SCENE.music || SCENE.dialogue?.length || SCENE.introMusic) });
   window.renderAt = async (t, type = 'image/png', qual = .92) => { drawFrame(t); return canvas.toDataURL(type, qual); };
   window.probeVideoCodec = probeVideoCodec;
   window.exportVideoRange = exportVideoRange;
@@ -484,7 +510,7 @@
     if (mobileDocsBtn) mobileDocsBtn.hidden = mode === 'movie' || mode === 'doc';
     if (mode === 'doc') { showDoc(id, (PROJECT_DOCS.find(d => d[0] === id) || [])[1] || id, true); history.replaceState(null, '', `?doc=${id}`); return; }
     syncStageCanvas();
-    if (mode === 'scene') { applyIntroOverride(SCENES[id]); useScene(id); scenePanel(SCENES[id]); }
+    if (mode === 'scene') { applyIntroOverride(SCENES[id]); applyTransitionOverride(SCENES[id]); useScene(id); scenePanel(SCENES[id]); }
     if (mode === 'comic') {
       const c = COMICS[id];
       ACTIVE_COMIC = c;
@@ -699,13 +725,13 @@
       audio.oncanplay = () => { if (audioOk) return; audioOk = true; if (tag) tag.textContent = label; if (S.playing) startAudio(S.mode === 'movie' ? movieAt(S.t)?.local ?? 0 : S.t); };
       audio.onerror = () => { audioOk = false; if (tag) tag.textContent = `Could not play ${label}`; };
     };
-    if (sc.music || sc.dialogue?.length || sc.introMusic) {
+    if (typeof sceneHasSynthesizedAudio === 'function' ? sceneHasSynthesizedAudio(sc) : (sc.music || sc.dialogue?.length || sc.introMusic)) {
       if (tag) tag.textContent = 'synthesizing soundtrack…';
       synthesizeSceneAudio(sc).then(buffer => {
         if (generation !== audioGeneration) return;
         audioURL = URL.createObjectURL(sceneWavBlob(buffer));
         const hasBodyMusic = Boolean(sc.music), hasVoice = Boolean(sc.dialogue?.length);
-        const lbl = hasBodyMusic && hasVoice ? '♪ music + cartoon voices' : hasVoice ? '♪ cartoon voices' : hasBodyMusic ? '♪ synthesized score' : '♪ studio fanfare';
+        const lbl = hasBodyMusic && hasVoice ? '♪ music + cartoon voices' : hasVoice ? '♪ cartoon voices' : hasBodyMusic ? '♪ synthesized score' : (sc.introMusic ? '♪ studio fanfare' : '♪ page-turn SFX');
         attach(audioURL, sc.introMusic && (hasBodyMusic || hasVoice) ? `${lbl} + intro` : lbl);
       }).catch(e => { if (tag && generation === audioGeneration) tag.textContent = `soundtrack error: ${e.message}`; console.error(e); });
       return;
@@ -781,6 +807,26 @@
     const introToggleHtml = sc.isIntroScene
       ? `${introTuneHtml}${introTextInputsHtml}`
       : `<label class="ck" title="Prepend the Safadi Animation Studio intro to this scene">intro <select id="scene-intro"><option value="off"${introVal === 'off' ? ' selected' : ''}>Off</option><option value="crest"${introVal === 'crest' ? ' selected' : ''}>Classic crest</option><option value="title"${introVal === 'title' ? ' selected' : ''}>Classic + title</option><option value="storybook"${introVal === 'storybook' ? ' selected' : ''}>Storybook</option><option value="storybook-title"${introVal === 'storybook-title' ? ' selected' : ''}>Storybook + title</option></select></label>${introTuneHtml}${introTextInputsHtml}`;
+    const transOpts = typeof SHOT_TRANSITIONS !== 'undefined' ? SHOT_TRANSITIONS : [{ id: 'cut', label: 'Off (Hard cut)' }];
+    const activeTrans = sc.transitionConfig?.type || 'cut';
+    const activeTransDur = sc.transitionConfig?.dur ?? 1.10;
+    const activeTransDir = sc.transitionConfig?.direction || 'ltr';
+    const activeTransGrid = `${sc.transitionConfig?.comicCols || 2}x${sc.transitionConfig?.comicRows || 2}`;
+    const hasDirTrans = activeTrans === 'storybook' || activeTrans === 'page-curl' || activeTrans === 'comic';
+    const dirLabelLtr = activeTrans === 'comic' ? 'Left → Right' : 'Right → Left';
+    const dirLabelRtl = activeTrans === 'comic' ? 'Right → Left' : 'Left → Right';
+    const gridPresets = typeof COMIC_GRID_PRESETS !== 'undefined' ? COMIC_GRID_PRESETS : [{ id: '2x2', label: '2×2 (4 panels)' }];
+    const transGridHtml = activeTrans === 'comic'
+      ? `<label class="ck" title="Comic page panel grid layout">grid <select id="scene-transition-grid">${gridPresets.map(g => `<option value="${esc(g.id)}"${activeTransGrid === g.id ? ' selected' : ''}>${esc(g.label)}</option>`).join('')}</select></label>`
+      : '';
+    const transSpeedHtml = activeTrans !== 'cut'
+      ? `<label class="ck" title="Duration of each shot transition">pace <select id="scene-transition-dur"><option value="0.80"${activeTransDur < 0.95 ? ' selected' : ''}>Brisk · 0.80 s</option><option value="1.10"${activeTransDur >= 0.95 && activeTransDur < 1.20 ? ' selected' : ''}>Storybook · 1.10 s</option><option value="1.30"${activeTransDur >= 1.20 && activeTransDur <= 1.45 ? ' selected' : ''}>Comic · 1.30 s</option><option value="1.60"${activeTransDur > 1.45 ? ' selected' : ''}>Relaxed · 1.60 s</option></select></label>` +
+        transGridHtml +
+        (hasDirTrans ? `<label class="ck" title="${activeTrans === 'comic' ? 'Comic panel reading direction' : 'Direction pages turn'}">dir <select id="scene-transition-dir"><option value="ltr"${activeTransDir === 'ltr' ? ' selected' : ''}>${dirLabelLtr}</option><option value="rtl"${activeTransDir === 'rtl' ? ' selected' : ''}>${dirLabelRtl}</option></select></label>` : '')
+      : '';
+    const transToggleHtml = !sc.isIntroScene && sc.shots.length > 1
+      ? `<label class="ck" title="Choose the transition between shots (e.g. flip pages like a real storybook)">transitions <select id="scene-transition">${transOpts.map(tr => `<option value="${esc(tr.id)}"${activeTrans === tr.id ? ' selected' : ''}>${esc(tr.label)}</option>`).join('')}</select></label>${transSpeedHtml}`
+      : '';
     $('#panel').innerHTML = `
       <div class="head"><div class="txt"><h2>${esc(META('scene', sc.id).title)}</h2><div class="muted">${esc(META('scene', sc.id).logline || '')}</div>
         <div class="muted mono">${sc.dir || sc.id} · ${sc.duration} s · ${fps} fps · ${N} frames · ${sc.shots.length} shots · ${inMovie ? 'movie #' + (REGISTRY.movie.indexOf(sc.id) + 1) : 'not in movie'} · audio: <span id="aud">none</span></div>
@@ -794,6 +840,7 @@
         <select id="speed" title="playback speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
         <label class="ck"><input type="checkbox" id="loopck"> loop</label>
         ${introToggleHtml}
+        ${transToggleHtml}
         ${fxTogglesHtml()}
         <span class="spacer"></span><span id="tt" class="mono"></span>
       </div>
@@ -883,6 +930,54 @@
         bSub.onchange = updateSceneBumperText;
       }
     }
+    const transSel = $('#scene-transition');
+    if (transSel && typeof applySceneTransition === 'function') {
+      transSel.onchange = e => {
+        pause();
+        transQuery = undefined;
+        const v = e.target.value;
+        if (v === 'cut') {
+          applySceneTransition(sc, false);
+        } else {
+          const prev = sc.transitionConfig || (typeof sc._baseTransition === 'object' && sc._baseTransition) || {};
+          const next = { ...prev, type: v };
+          if (sc._customTransDur === undefined) delete next.dur;
+          applySceneTransition(sc, next);
+        }
+        S.dirty = true;
+        scenePanel(sc);
+      };
+    }
+    const transDurSel = $('#scene-transition-dur');
+    if (transDurSel && typeof applySceneTransition === 'function' && sc.transitionConfig) {
+      transDurSel.onchange = e => {
+        pause();
+        transDurQuery = undefined;
+        sc._customTransDur = +e.target.value;
+        applySceneTransition(sc, { ...sc.transitionConfig, dur: +e.target.value });
+        S.dirty = true;
+        setupAudio(sc);
+      };
+    }
+    const transGridSel = $('#scene-transition-grid');
+    if (transGridSel && typeof applySceneTransition === 'function' && sc.transitionConfig) {
+      transGridSel.onchange = e => {
+        pause();
+        transGridQuery = undefined;
+        applySceneTransition(sc, { ...sc.transitionConfig, grid: e.target.value });
+        S.dirty = true;
+      };
+    }
+    const transDirSel = $('#scene-transition-dir');
+    if (transDirSel && typeof applySceneTransition === 'function' && sc.transitionConfig) {
+      transDirSel.onchange = e => {
+        pause();
+        transDirQuery = undefined;
+        applySceneTransition(sc, { ...sc.transitionConfig, direction: e.target.value });
+        S.dirty = true;
+        setupAudio(sc);
+      };
+    }
     $('#exp-scene').onclick = () => runExport([sc.id], `${sc.id}.mp4`);
     $('#exp-js-silent').onclick = () => runJavaScriptExport(sc.id, false);
     $('#exp-js-sound').onclick = () => runJavaScriptExport(sc.id, true);
@@ -902,6 +997,19 @@
         if (sc.introConfig.showTitle) {
           if (sc.introConfig.title) params.title = sc.introConfig.title;
           if (sc.introConfig.subtitle !== undefined) params.subtitle = sc.introConfig.subtitle;
+        }
+      }
+      if (!sc.isIntroScene) {
+        if (sc.transitionConfig) {
+          params.transition = sc.transitionConfig.type;
+          const defDur = sc.transitionConfig.type === 'comic' ? 1.30 : sc.transitionConfig.type === 'dissolve' ? 0.85 : sc.transitionConfig.type === 'fade' ? 0.95 : 1.10;
+          if (Math.abs(sc.transitionConfig.dur - defDur) > 0.02) params.transitionDur = String(sc.transitionConfig.dur);
+          if (sc.transitionConfig.direction && sc.transitionConfig.direction !== 'ltr') params.transitionDir = sc.transitionConfig.direction;
+          if (sc.transitionConfig.type === 'comic' && (sc.transitionConfig.comicCols !== 2 || sc.transitionConfig.comicRows !== 2)) {
+            params.transitionGrid = `${sc.transitionConfig.comicCols}x${sc.transitionConfig.comicRows}`;
+          }
+        } else if (sc._baseTransition) {
+          params.transition = 'cut';
         }
       }
       url.search = new URLSearchParams(params).toString();

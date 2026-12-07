@@ -168,9 +168,10 @@ let SCENE = null;
 function scene(def) {
   const a = CURRENT_ASSET?.kind === 'scene' ? CURRENT_ASSET : null;
   def.id ??= a?.id; def.title ??= a?.title; def.audio ??= a?.audio; def.music ??= a?.music; def.dialogue ??= a?.dialogue; def.tts ??= a?.tts; def.dir ??= a?.dir;
-  def.intro ??= a?.intro;
+  def.intro ??= a?.intro; def.transition ??= a?.transition;
   def.shots.sort((x, y) => x[0] - y[0]); def.fps ??= 24;
   if (def.intro && typeof applySceneIntro === 'function') applySceneIntro(def, def.intro);
+  if (def.transition && typeof applySceneTransition === 'function') applySceneTransition(def, def.transition);
   SCENES[def.id] = def; return def;
 }
 function comic(def) {
@@ -188,7 +189,7 @@ function comic(def) {
   return def;
 }
 function sceneCanvasHeight(sc = SCENE) { return H + (sc?.extraBottom || 0); }
-function useScene(id) { SCENE = SCENES[id] || null; if (typeof clearStaticLayers === 'function') clearStaticLayers(); if (SCENE) { BPM = SCENE.bpm ?? 100; BEAT_OFF = SCENE.beatOffset ?? 0; } return SCENE; }
+function useScene(id) { SCENE = SCENES[id] || null; if (typeof clearStaticLayers === 'function') clearStaticLayers(); if (typeof clearTransitionCache === 'function') clearTransitionCache(); if (SCENE) { BPM = SCENE.bpm ?? 100; BEAT_OFF = SCENE.beatOffset ?? 0; } return SCENE; }
 
 // Animated 12 fps tiled paper grain (4 small tiles) + cached radial vignette.
 const _GRAIN_SIZE = 256, _GRAIN_SEEDS = [5, 17, 31, 47];
@@ -283,6 +284,7 @@ function drawFrame(t, sc = SCENE) {
   paintFrame(t, () => {
     if (!sc) { X.fillStyle = '#fff'; X.font = '40px sans-serif'; X.fillText('no scene loaded', 80, 100); return; }
     const tt = clamp(t, 0, sc.duration - 1e-6), sh = shotAt(sc, tt);
+    if (typeof drawShotTransitionIfActive === 'function' && drawShotTransitionIfActive(sc, tt, sh)) return;
     sh.fn(tt, tt - sh.t0, sh.end - sh.t0);
   }, { scene: sc });
 }

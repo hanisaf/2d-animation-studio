@@ -2243,6 +2243,16 @@
 
   scene({
     intro: { style: 'storybook', showTitle: true, title: 'Palm Pals Adventures in Syria', subtitle: 'By Jenna Safadi. Starring Jenna & Danny Safadi', tune: 'fanfare', dur: 12 },
+    transition: {
+      type: 'storybook',
+      dur: 1.10,
+      direction: 'ltr',
+      sound: true,
+      bookFrame: 'turn',
+      coverColor: '#5B2438',
+      coverDark: DEEP_PLUM,
+      goldTrim: '#DFB664',
+    },
     duration: 214,
     fps: 24,
     bpm: 108,

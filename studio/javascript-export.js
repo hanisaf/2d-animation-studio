@@ -16,10 +16,10 @@ async function exportSceneJavaScript({ id, sound = false, signal, onProgress = (
   stop();
   // Start rendering during export, before file fetches, so audio preparation
   // overlaps bundling. Reuse a finished or in-progress studio render.
-  const soundtrack = sound && (sc.music || sc.dialogue?.length || sc.introMusic) ? synthesizeSceneAudio(sc) : null;
+  const soundtrack = sound && (typeof sceneHasSynthesizedAudio === 'function' ? sceneHasSynthesizedAudio(sc) : (sc.music || sc.dialogue?.length || sc.introMusic)) ? synthesizeSceneAudio(sc) : null;
   soundtrack?.catch(() => {}); // Awaited and reported by this export below.
   onProgress(0, 'Bundling drawing engine and scene…');
-  const code = await Promise.all(['engine/core.js', 'engine/persp.js', 'engine/callout.js', 'engine/intro.js', 'engine/timeline.js'].map(read));
+  const code = await Promise.all(['engine/core.js', 'engine/persp.js', 'engine/callout.js', 'engine/intro.js', 'engine/transitions.js', 'engine/timeline.js'].map(read));
   // Bundle only the scene's actual cast, locations, transitive asset `uses`, and helper scenes
   // (everything except scene.js from borrowed scenes) in canonical studio load order.
   const depList = sceneDeps(id);
@@ -38,7 +38,7 @@ async function exportSceneJavaScript({ id, sound = false, signal, onProgress = (
   code.push('CURRENT_ASSET = null;');
   let audio = null;
   if (sound) {
-    if (sc.music || sc.dialogue?.length || sc.introMusic) {
+    if (typeof sceneHasSynthesizedAudio === 'function' ? sceneHasSynthesizedAudio(sc) : (sc.music || sc.dialogue?.length || sc.introMusic)) {
       onProgress(.65, 'Rendering and compressing soundtrack...');
       const buffer = await soundtrack;
       stop();
@@ -70,7 +70,7 @@ async function exportSceneJavaScript({ id, sound = false, signal, onProgress = (
   }
   if (!fonts.length) throw new Error('Scene fonts were not found; reload the studio before exporting');
   stop(); onProgress(1, 'JavaScript ready');
-  const config = { id, sound: sound && !!audio, audio, fonts, fx: { m2: FX.m2, m3: FX.m3 }, intro: sc.introConfig || false };
+  const config = { id, sound: sound && !!audio, audio, fonts, fx: { m2: FX.m2, m3: FX.m3 }, intro: sc.introConfig || false, transition: sc.transitionConfig || false };
   const source = '// Safadi Animation Studio — ' + id + (sound ? ' (with sound)' : ' (without sound)') + '\n' +
     '// Embed: <script src="' + id + (sound ? '.with-sound.js' : '.silent.js') + '" data-mount="#animation" data-loop="true"></script>\n' +
     '(function () {\n"use strict";\nconst config = ' + JSON.stringify(config) + ';\n' +
@@ -127,6 +127,9 @@ async function sceneJavaScriptPlayer(config, target, options, loadFonts) {
     } else if (!SCENES[config.id].isIntroScene && typeof applySceneIntro === 'function') {
       applySceneIntro(SCENES[config.id], config.intro);
     }
+  }
+  if (SCENES[config.id] && typeof applySceneTransition === 'function' && 'transition' in config) {
+    applySceneTransition(SCENES[config.id], config.transition);
   }
   useScene(config.id);
   const sc = SCENE, fps = sc.fps || 24;

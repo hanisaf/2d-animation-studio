@@ -14,7 +14,7 @@
 //
 // Options: --chrome=<path> (or $CHROME) · --fps=<n> overrides the scene fps · --bitrate=<bps> (WebCodecs, default 14000000) ·
 //          --encoder=webcodecs|ffmpeg (default webcodecs with automatic piped-ffmpeg fallback) · --crf=<n> / --preset=<name> (ffmpeg encoder) ·
-//          --no-m2 / --no-m3 disables M2/M3 visual FX · --with-intro[=title|storybook|storybook-title] / --no-intro · --intro-title=… --intro-subtitle=… --intro-tune=… --intro-dur=… · FFMPEG=<path>.
+//          --no-m2 / --no-m3 disables M2/M3 visual FX · --with-intro[=title|storybook|storybook-title] / --no-intro · --intro-title=… --intro-subtitle=… --intro-tune=… --intro-dur=… · --transition=storybook|page-curl|comic|dissolve|fade|cut / --no-transition · --transition-dur=… --transition-dir=ltr|rtl --transition-grid=2x2|3x2|3x3… · FFMPEG=<path>.
 import puppeteer from 'puppeteer-core';
 import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
@@ -163,6 +163,7 @@ async function openPage(sceneId, tag = '') {
   page.on('console', m => { if (['error', 'warn'].includes(m.type())) console.log(`[page${tag}]`, m.text()); });
   page.on('pageerror', e => console.log(`[page error${tag}]`, e.message));
   const introVal = args['no-intro'] ? '0' : (args['with-intro-title'] ? 'title' : (args['with-intro'] === true ? '1' : (args['with-intro'] ? String(args['with-intro']) : '')));
+  const transVal = args['no-transition'] ? 'cut' : (args.transition === true ? 'storybook' : (args.transition ? String(args.transition) : ''));
   const fxQ = [
     (args['no-m2'] || args.m2 === '0' || args.m2 === 'false') ? '&m2=0' : '',
     (args['no-m3'] || args.m3 === '0' || args.m3 === 'false') ? '&m3=0' : '',
@@ -171,6 +172,10 @@ async function openPage(sceneId, tag = '') {
     args['intro-subtitle'] ? `&subtitle=${encodeURIComponent(String(args['intro-subtitle']))}` : '',
     args['intro-tune'] ? `&introTune=${encodeURIComponent(String(args['intro-tune']))}` : '',
     args['intro-dur'] ? `&introDur=${encodeURIComponent(String(args['intro-dur']))}` : '',
+    transVal ? `&transition=${encodeURIComponent(transVal)}` : '',
+    args['transition-dur'] ? `&transitionDur=${encodeURIComponent(String(args['transition-dur']))}` : '',
+    args['transition-dir'] ? `&transitionDir=${encodeURIComponent(String(args['transition-dir']))}` : '',
+    args['transition-grid'] ? `&transitionGrid=${encodeURIComponent(String(args['transition-grid']))}` : '',
   ].join('');
   await page.goto(`${baseUrl}/studio.html?render&scene=${sceneId}${fxQ}`, { waitUntil: 'networkidle0', timeout: 60000 });
   await page.waitForFunction('window.ready === true', { timeout: 60000 });
