@@ -83,9 +83,14 @@ async function exportSceneJavaScript({ id, sound = false, signal, onProgress = (
   }
   if (!fonts.length) throw new Error('Scene fonts were not found; reload the studio before exporting');
   stop(); onProgress(1, 'JavaScript ready');
-  const clayOn = typeof fxEnabled === 'function' ? fxEnabled('clay', sc) : !!FX.clay;
+  const fxExport = {
+    style: typeof fxStyle === 'function' ? fxStyle(sc) : FX.style,
+    lighting: typeof fxEnabled === 'function' ? fxEnabled('lighting', sc) : !!FX.lighting,
+    shadows: typeof fxEnabled === 'function' ? fxEnabled('shadows', sc) : !!FX.shadows,
+    motion: typeof fxEnabled === 'function' ? fxEnabled('motion', sc) : !!FX.motion,
+  };
   const hasEmbeddedArt = !!ASSETS.scene[id]?.art;
-  const config = { id, sound: sound && !!audio, audio, fonts, hasEmbeddedArt, fx: { m2: FX.m2, m3: FX.m3, clay: clayOn }, intro: sc.introConfig || false, transition: sc.transitionConfig || false };
+  const config = { id, sound: sound && !!audio, audio, fonts, hasEmbeddedArt, fx: fxExport, intro: sc.introConfig || false, transition: sc.transitionConfig || false };
   const source = '// Safadi Animation Studio — ' + id + (sound ? ' (with sound)' : ' (without sound)') + '\n' +
     '// Embed: <script src="' + id + (sound ? '.with-sound.js' : '.silent.js') + '" data-mount="#animation" data-loop="true"></script>\n' +
     '(function () {\n"use strict";\nconst config = ' + JSON.stringify(config) + ';\n' +
@@ -136,11 +141,15 @@ async function sceneJavaScriptPlayer(config, target, options, loadFonts) {
   const ch = typeof sceneCanvasHeight === 'function' ? sceneCanvasHeight(SCENES[config.id]) : H;
   canvas.width = W; canvas.height = ch; canvas.setAttribute('aria-label', SCENES[config.id].title || config.id);
   if (ch !== H) canvas.style.aspectRatio = `${W}/${ch}`;
-  if (typeof setFx === 'function') setFx({ m2: options.m2 ?? config.fx?.m2 ?? true, m3: options.m3 ?? config.fx?.m3 ?? true, clay: options.clay ?? config.fx?.clay ?? false });
-  if (SCENES[config.id] && (options.clay !== undefined || config.fx?.clay !== undefined)) {
-    const wantClay = options.clay ?? config.fx?.clay;
-    const defClay = !!(SCENES[config.id].clay || SCENES[config.id].fx?.clay);
-    if (wantClay !== defClay) SCENES[config.id]._clayOverride = !!wantClay;
+  if (typeof setFx === 'function') {
+    const resolvedFx = {
+      style: options.style ?? (options.clay !== undefined ? (options.clay ? 'clay' : 'hand-drawn') : (options.storybook !== undefined ? (options.storybook ? 'storybook' : 'hand-drawn') : (config.fx?.style ?? (config.fx?.clay ? 'clay' : (config.fx?.storybook ? 'storybook' : 'hand-drawn'))))),
+      lighting: options.lighting ?? options.m3 ?? config.fx?.lighting ?? config.fx?.m3 ?? false,
+      shadows: options.shadows ?? options.m3 ?? config.fx?.shadows ?? config.fx?.m3 ?? false,
+      motion: options.motion ?? options.m2 ?? config.fx?.motion ?? config.fx?.m2 ?? false,
+    };
+    setFx(resolvedFx);
+    if (SCENES[config.id]) SCENES[config.id]._fxOverride = { ...resolvedFx };
   }
   X = canvas.getContext('2d');
   if (config.intro && SCENES[config.id]) {
@@ -338,6 +347,8 @@ async function sceneJavaScriptPlayer(config, target, options, loadFonts) {
       _CLAY_BUFS.length = 0;
     }
     if (typeof _CLAY_TILE !== 'undefined' && _CLAY_TILE) { _CLAY_TILE.width = 0; _CLAY_TILE.height = 0; _CLAY_TILE = null; }
+    if (typeof _STORY_TILE !== 'undefined' && _STORY_TILE) { _STORY_TILE.width = 0; _STORY_TILE.height = 0; _STORY_TILE = null; }
+    if (typeof _STORY_PAPER !== 'undefined' && _STORY_PAPER) { _STORY_PAPER.width = 0; _STORY_PAPER.height = 0; _STORY_PAPER = null; }
     if (typeof _GRAIN_TILES !== 'undefined' && _GRAIN_TILES) {
       for (const cv of _GRAIN_TILES) if (cv) { cv.width = 0; cv.height = 0; }
       _GRAIN_TILES = null;
@@ -365,9 +376,14 @@ function sceneJavaScriptAutoMount(script, entry) {
       controls: script.dataset.controls !== 'false',
       muted: script.dataset.muted !== 'false',
       playbackRate: script.dataset.speed === undefined ? 1 : Number(script.dataset.speed),
+      style: script.dataset.style === undefined ? undefined : script.dataset.style,
+      lighting: script.dataset.lighting === undefined ? undefined : script.dataset.lighting !== 'false',
+      shadows: script.dataset.shadows === undefined ? undefined : script.dataset.shadows !== 'false',
+      motion: script.dataset.motion === undefined ? undefined : script.dataset.motion !== 'false',
       m2: script.dataset.m2 === undefined ? undefined : script.dataset.m2 !== 'false',
       m3: script.dataset.m3 === undefined ? undefined : script.dataset.m3 !== 'false',
-      clay: script.dataset.clay === undefined ? undefined : script.dataset.clay !== 'false'
+      clay: script.dataset.clay === undefined ? undefined : script.dataset.clay !== 'false',
+      storybook: script.dataset.storybook === undefined ? undefined : script.dataset.storybook !== 'false'
     });
     script.scenePlayer.catch(error => console.error('Could not embed scene ' + entry.id + ':', error));
   };

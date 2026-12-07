@@ -189,7 +189,7 @@
     const draw = () => {
       X.save();
       if (P.cam.roll) { X.translate(sx, sy); X.rotate(P.cam.roll); X.translate(-sx, -sy); }
-      const a = girlRaw(t, sx, sy, s, { noShadow: fxEnabled('m3'), ...o }, skating);
+      const a = girlRaw(t, sx, sy, s, { noShadow: fxEnabled('shadows'), ...o }, skating);
       X.restore();
       if (onAnchor) onAnchor(a);
       return a;
@@ -213,7 +213,7 @@
     const draw = () => {
       X.save();
       if (P.cam.roll) { X.translate(sx, sy); X.rotate(P.cam.roll); X.translate(-sx, -sy); }
-      const a = dadRaw(t, sx, sy, s, { noShadow: fxEnabled('m3'), ...o }, skating, scarf);
+      const a = dadRaw(t, sx, sy, s, { noShadow: fxEnabled('shadows'), ...o }, skating, scarf);
       X.restore();
       if (onAnchor) onAnchor(a);
       return a;
@@ -1249,6 +1249,7 @@
   }
 
   scene({
+    fx: { lighting: true, shadows: true, motion: true },
     duration: 69, fps: 24, bpm: 108,
     shots: [
       [0, home],

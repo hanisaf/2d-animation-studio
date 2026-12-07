@@ -14,7 +14,7 @@
 //
 // Options: --chrome=<path> (or $CHROME) · --fps=<n> overrides the scene fps · --bitrate=<bps> (WebCodecs, default 14000000) ·
 //          --encoder=webcodecs|ffmpeg (default webcodecs with automatic piped-ffmpeg fallback) · --crf=<n> / --preset=<name> (ffmpeg encoder) ·
-//          --no-m2 / --no-m3 disables M2/M3 visual FX · --with-intro[=title|storybook|storybook-title] / --no-intro · --intro-title=… --intro-subtitle=… --intro-tune=… --intro-dur=… · --transition=storybook|page-curl|comic|dissolve|fade|cut / --no-transition · --transition-dur=… --transition-dir=ltr|rtl --transition-grid=2x2|3x2|3x3… · FFMPEG=<path>.
+//          --style=hand-drawn|clay|storybook · --lighting / --no-lighting · --shadows / --no-shadows · --motion / --no-motion (legacy/shorthand aliases: --clay/--no-clay, --storybook/--no-storybook, --m2/--no-m2, --m3/--no-m3) · --with-intro[=title|storybook|storybook-title] / --no-intro · --intro-title=… --intro-subtitle=… --intro-tune=… --intro-dur=… · --transition=storybook|page-curl|comic|dissolve|fade|cut / --no-transition · --transition-dur=… --transition-dir=ltr|rtl --transition-grid=2x2|3x2|3x3… · FFMPEG=<path>.
 import puppeteer from 'puppeteer-core';
 import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
@@ -164,10 +164,23 @@ async function openPage(sceneId, tag = '') {
   page.on('pageerror', e => console.log(`[page error${tag}]`, e.message));
   const introVal = args['no-intro'] ? '0' : (args['with-intro-title'] ? 'title' : (args['with-intro'] === true ? '1' : (args['with-intro'] ? String(args['with-intro']) : '')));
   const transVal = args['no-transition'] ? 'cut' : (args.transition === true ? 'storybook' : (args.transition ? String(args.transition) : ''));
+  const boolFlag = (name, noName) => (args[noName] || args[name] === '0' || args[name] === 'false') ? '0' : (args[name] ? '1' : '');
+  const styleVal = args.style ? String(args.style)
+    : ((args['no-clay'] || args.clay === '0' || args.clay === 'false' || args['no-storybook'] || args.storybook === '0' || args.storybook === 'false')
+      ? 'hand-drawn'
+      : (args.clay ? 'clay' : (args.storybook ? 'storybook' : '')));
+  const lightingVal = boolFlag('lighting', 'no-lighting');
+  const shadowsVal = boolFlag('shadows', 'no-shadows');
+  const motionVal = boolFlag('motion', 'no-motion');
+  const m2Val = boolFlag('m2', 'no-m2');
+  const m3Val = boolFlag('m3', 'no-m3');
   const fxQ = [
-    (args['no-m2'] || args.m2 === '0' || args.m2 === 'false') ? '&m2=0' : '',
-    (args['no-m3'] || args.m3 === '0' || args.m3 === 'false') ? '&m3=0' : '',
-    (args['no-clay'] || args.clay === '0' || args.clay === 'false') ? '&clay=0' : (args.clay ? '&clay=1' : ''),
+    styleVal ? `&style=${encodeURIComponent(styleVal)}` : '',
+    lightingVal ? `&lighting=${lightingVal}` : '',
+    shadowsVal ? `&shadows=${shadowsVal}` : '',
+    motionVal ? `&motion=${motionVal}` : '',
+    (!motionVal && m2Val) ? `&m2=${m2Val}` : '',
+    (!lightingVal && !shadowsVal && m3Val) ? `&m3=${m3Val}` : '',
     introVal ? `&intro=${encodeURIComponent(introVal)}` : '',
     args['intro-title'] ? `&title=${encodeURIComponent(String(args['intro-title']))}` : '',
     args['intro-subtitle'] ? `&subtitle=${encodeURIComponent(String(args['intro-subtitle']))}` : '',

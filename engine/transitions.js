@@ -271,13 +271,18 @@ function _introSig(sc) {
   return `${ic.style}:${ic.showTitle ? 1 : 0}:${ic.title}:${ic.subtitle}:${ic.dur}`;
 }
 
+function _fxSig(sc) {
+  if (typeof fxEnabled !== 'function') return '';
+  const st = typeof fxStyle === 'function' ? fxStyle(sc) : (fxEnabled('clay', sc) ? 'clay' : 'hand-drawn');
+  return `${st}:${fxEnabled('lighting', sc) ? 1 : 0}:${fxEnabled('shadows', sc) ? 1 : 0}:${fxEnabled('motion', sc) ? 1 : 0}`;
+}
+
 function _prepareBuffers(sc, t, sh, prevSh) {
   const fps = sc?.fps || 24;
   const prevT = Math.max(prevSh.t0, prevSh.end - 1 / fps);
   const bufA = _ensureTransBuf('A');
   const bufB = _ensureTransBuf('B');
-  const clayBit = typeof fxEnabled === 'function' && fxEnabled('clay', sc) ? 1 : 0;
-  const keyA = `${sc.id}|${prevSh.index}|${prevT.toFixed(5)}|${FX.m2 ? 1 : 0}|${FX.m3 ? 1 : 0}|${clayBit}|${_introSig(sc)}`;
+  const keyA = `${sc.id}|${prevSh.index}|${prevT.toFixed(5)}|${_fxSig(sc)}|${_introSig(sc)}`;
   if (_transCacheKeyA !== keyA) {
     _renderShotToBuffer(bufA, prevT, prevSh);
     _transCacheKeyA = keyA;
@@ -942,8 +947,7 @@ function _getComicPanelThumb(sc, shotIdx, isPast) {
   const sampleT = isPast
     ? Math.max(t0, tEnd - 1 / fps)
     : Math.min(Math.max(t0, tEnd - 1 / fps), t0 + Math.min(0.28, (tEnd - t0) * 0.12));
-  const clayBit = typeof fxEnabled === 'function' && fxEnabled('clay', sc) ? 1 : 0;
-  const key = `${sc.id}|${shotIdx}|${sampleT.toFixed(4)}|${FX.m2 ? 1 : 0}|${FX.m3 ? 1 : 0}|${clayBit}|${_introSig(sc)}`;
+  const key = `${sc.id}|${shotIdx}|${sampleT.toFixed(4)}|${_fxSig(sc)}|${_introSig(sc)}`;
   let cv = _COMIC_THUMBS.get(key);
   if (cv) {
     _COMIC_THUMBS.delete(key); _COMIC_THUMBS.set(key, cv);

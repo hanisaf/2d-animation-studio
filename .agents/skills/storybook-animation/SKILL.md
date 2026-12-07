@@ -122,7 +122,7 @@ To make procedural Canvas 2D characters blend seamlessly into hand-painted gouac
    - Use warm cream-parchment speech bubbles (`#FFFDF7` → `#F7EEDB`) with sketchy colored-pencil borders, serif typography (`Georgia, "Palatino Linotype", serif`), burgundy/terracotta `*emphasis*` styling, exact `measureText` word-wrapping, and frame-edge clamping so text **never** clips.
    - Harmonize any HUDs, phones, or labels (e.g., deep slate-teal botanical field-guide cards, muted forest-teal headers, parchment message cards) with the storybook palette instead of harsh neon vector UI.
    - Add diagonal sunlit chalk shafts, gently drifting golden dust motes, and a subtle warm dusty-plum edge vignette (`storybookFinish(t)`).
-6. **Engine Helpers Note:** `engine/core.js` provides `clamp`, `lerp`, `seg`, `ease`, `easeIn`, `easeOut`, `backOut`, `kick`, `rgba`, `starPts`, `rectPts`, `shape`, `circle`, `ellipse`, `line`, `W`, `H`, `X`, `ASSETS`, `scene`. Define `const easeInOut = u => { const k = clamp(u); return k * k * (3 - 2 * k); };` locally if needed.
+6. **Engine Storybook Helpers (`engine/core.js`):** The core engine provides built-in `withStorybookStyle(cfg, fn)`, `storybookify(fn, opts)`, and `drawStorybookPaper(alpha)` (activated globally via `Style: Storybook`, `--style=storybook`, or per scene via `scene({ style: 'storybook', fx: { lighting: true, shadows: true } })`), alongside `clamp`, `lerp`, `seg`, `ease`, `easeIn`, `easeOut`, `backOut`, `kick`, `rgba`, `starPts`, `rectPts`, `shape`, `circle`, `ellipse`, `line`, `W`, `H`, `X`, `ASSETS`, `scene`. Define `const easeInOut = u => { const k = clamp(u); return k * k * (3 - 2 * k); };` locally if needed.
 
 ---
 

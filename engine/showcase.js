@@ -7,13 +7,22 @@
 
 const PAPER = '#F4E6D6';
 function paperBackdrop() {
-  if (typeof fxEnabled === 'function' && fxEnabled('clay')) {
+  const st = typeof fxStyle === 'function' ? fxStyle() : (typeof fxEnabled === 'function' && fxEnabled('clay') ? 'clay' : 'hand-drawn');
+  if (st === 'clay') {
     // Warm miniature clay-modeling studio seamless stage & softbox key pool
     X.fillStyle = linGrad(0, 0, 0, H * .75, [[0, '#DFC8B0'], [.68, '#EAD8C3'], [1, '#D2B59A']]);
     X.fillRect(0, 0, W, H * .75);
     X.fillStyle = linGrad(0, H * .74, 0, H, [[0, '#DEC3A8'], [.22, '#EAD3BC'], [1, '#CFAF92']]);
     X.fillRect(0, H * .74, W, H * .26);
     X.fillStyle = radGrad(W * .34, H * .28, 40, W * .62, [[0, 'rgba(255,248,232,.36)'], [1, 'rgba(255,248,232,0)']]);
+    X.fillRect(0, 0, W, H);
+    return;
+  }
+  if (st === 'storybook') {
+    // Warm cold-press watercolor picture-book page & sunlit chalk wash
+    X.fillStyle = linGrad(0, 0, 0, H, [[0, '#FAF2E3'], [.72, '#F3E5CE'], [1, '#E6D2B5']]);
+    X.fillRect(0, 0, W, H);
+    X.fillStyle = radGrad(W * .32, H * .22, 40, W * .68, [[0, 'rgba(255,250,236,.42)'], [1, 'rgba(255,250,236,0)']]);
     X.fillRect(0, 0, W, H);
     return;
   }
@@ -36,8 +45,8 @@ function modelSheetLayout(entry) {
 function drawPose(entry, name, x, y, s, t, o = {}) {
   const f = entry.poses?.[name] || Object.values(entry.poses || {})[0];
   const run = () => (f ? f(x, y, s, t) : entry.draw(x, y, s, {}));
-  if (typeof fxEnabled === 'function' && fxEnabled('clay') && typeof clayify === 'function') {
-    return clayify(run, { x, y, s, shadow: o.shadow === false ? false : 'floor' });
+  if (typeof renderActor === 'function') {
+    return renderActor(run, { x, y, s, shadow: o.shadow === false ? false : 'floor', size: entry.size });
   }
   return run();
 }
@@ -51,25 +60,24 @@ function drawModelSheet(entry, t, o = {}) {
     overlay(() => { X.font = '600 26px ' + FONT_TALK; X.fillStyle = '#6a4a50'; X.textAlign = 'center'; X.fillText(nm, cx, gy + 42); });
   });
 }
+function _withActiveSetStyle(light, fn) {
+  const st = typeof fxStyle === 'function' ? fxStyle() : 'hand-drawn';
+  if (st === 'clay' && typeof withClayStyle === 'function') return withClayStyle(light || null, fn);
+  if (st === 'storybook' && typeof withStorybookStyle === 'function') return withStorybookStyle(light || null, fn);
+  return fn();
+}
 // One pose, big: on paper, or standing on a location's stage mark at true scale.
 function drawCharacterView(entry, pose, t, o = {}) {
   const [uw, uh] = entry.size || [12, 28], zoom = o.zoom ?? 1, loc = o.location && LOCATIONS[o.location];
-  const isClay = typeof fxEnabled === 'function' && fxEnabled('clay');
   if (loc) {
     const m = loc.MARK || { x: 0, z: 1200 }, hgt = uh * entry.unit, z = m.z - hgt * 2.1 / zoom, y = hgt * .55, k = 1000 / (m.z - z);
     const P = persp({ x: m.x, y, z, f: 1000, hy: H * .9 - y * k });
     const bgKey = JSON.stringify(['charview', o.location, P.cam, m.z]);
-    staticLayer(bgKey, () => (isClay ? withClayStyle(loc.light || null, () => loc.back(P, 0, { splitZ: m.z })) : loc.back(P, 0, { splitZ: m.z })), { blur: 2.4 });
+    staticLayer(bgKey, () => _withActiveSetStyle(loc.light, () => loc.back(P, 0, { splitZ: m.z })), { blur: 2.4 });
     const [sx, sy] = P.p(m.x, 0, m.z);
-    if (isClay) {
-      if (loc.light) withLight(loc.light, () => drawPose(entry, pose, sx, sy, entry.unit * k, t));
-      else drawPose(entry, pose, sx, sy, entry.unit * k, t);
-      withClayStyle(loc.light || null, () => loc.front(P, t, { splitZ: m.z }));
-    } else {
-      if (loc.light) withLight(loc.light, () => lit(() => drawPose(entry, pose, sx, sy, entry.unit * k, t)));
-      else drawPose(entry, pose, sx, sy, entry.unit * k, t);
-      loc.front(P, t, { splitZ: m.z });
-    }
+    if (loc.light) withLight(loc.light, () => drawPose(entry, pose, sx, sy, entry.unit * k, t));
+    else drawPose(entry, pose, sx, sy, entry.unit * k, t);
+    _withActiveSetStyle(loc.light, () => loc.front(P, t, { splitZ: m.z }));
   } else {
     if (o.location !== 'transparent') paperBackdrop();
     const s = Math.min(H * .78 / uh, W * .8 / uw) * zoom;
@@ -81,8 +89,7 @@ function drawCharacterView(entry, pose, t, o = {}) {
 function drawLocationView(loc, cam, t, o = {}) {
   const P = persp(cam), m = (o.spot && loc.spots?.[o.spot]) || { y: 0, ...(loc.MARK || { x: 0, z: 1200 }) };
   const v = loc.variants?.[o.variant] || Object.values(loc.variants || {})[0] || {};
-  const isClay = typeof fxEnabled === 'function' && fxEnabled('clay');
-  const drawSet = fn => (isClay && typeof withClayStyle === 'function' ? withClayStyle(loc.light || null, fn) : fn());
+  const drawSet = fn => _withActiveSetStyle(loc.light, fn);
   drawSet(() => loc.back(P, t, { ...v, splitZ: o.character ? m.z : -Infinity }));
   if (o.character && P.visible(m.z)) {
     const e = CHARACTERS[o.character], [sx, sy, k] = P.p(m.x, m.y || 0, m.z);

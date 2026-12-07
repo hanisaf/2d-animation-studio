@@ -1273,7 +1273,7 @@
     const rigOpts = {
       t,
       mouth: mouthFor(t, id, opts.restMouth ?? 'smile', opts.mouth, isHuman),
-      noShadow: useClay || !!opts.noShadow,
+      noShadow: useClay || fxEnabled('shadows') || !!opts.noShadow,
       ...opts,
     };
 
@@ -2629,7 +2629,9 @@
   }
 
   scene({
+    style: 'clay',
     clay: true,
+    fx: { lighting: true, shadows: true },
     grain: 0.7,     // Softens to subtle 24fps photographic studio sensor grain via fxEnabled('clay')
     vignette: 0,    // Handled by drawClayStudioFinish macro lens vignette
     transition: { type: 'dissolve', dur: 0.65 },

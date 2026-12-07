@@ -220,7 +220,13 @@ function _vignetteGrad() {
   return g;
 }
 function drawPaperFinish(t, activeSc = SCENE) {
-  const isClay = typeof fxEnabled === 'function' && fxEnabled('clay', activeSc);
+  const st = typeof fxStyle === 'function' ? fxStyle(activeSc) : (typeof fxEnabled === 'function' && fxEnabled('clay', activeSc) ? 'clay' : 'hand-drawn');
+  const isClay = st === 'clay';
+  const isStory = st === 'storybook';
+  if (isStory && typeof drawStorybookPaper === 'function') {
+    drawStorybookPaper((activeSc?.grain ?? 1) * .46);
+    return;
+  }
   const gAmt = (activeSc?.grain ?? 1) * (isClay ? .32 : 1), vAmt = activeSc?.vignette ?? 1;
   if (gAmt > .01) {
     const f = Math.floor(t * (isClay ? 24 : BOIL) + 1e-6), pat = _grainPatterns()[((f % 4) + 4) % 4];
@@ -247,23 +253,29 @@ function drawPaperFinish(t, activeSc = SCENE) {
 // Scenes go through drawFrame(); the studio's character / location views call paintFrame() directly.
 function paintFrame(t, fn, { transparent = false, scene: activeSc = null } = {}) {
   if (typeof _trackCtx === 'function') _trackCtx(X);
+  if (typeof _syncCharacterRigWrappers === 'function') _syncCharacterRigWrappers();
   const fullH = X.canvas.height || H;
   const extraH = activeSc?.extraBottom || 0;
   const prevActiveSc = _ACTIVE_SCENE;
   _ACTIVE_SCENE = activeSc;
-  T = t; boilSeed(t); OVERLAYS = []; CAM = null; JIT = 0; LIGHT = null; GRADE = null; CLAY_STYLE = null;
+  T = t; boilSeed(t); OVERLAYS = []; CAM = null; JIT = 0; LIGHT = null; GRADE = null; CLAY_STYLE = null; STORYBOOK_STYLE = null;
   try {
     X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.globalCompositeOperation = 'source-over';
     if (transparent) X.clearRect(0, 0, W, fullH);
     else { X.fillStyle = '#1E1418'; X.fillRect(0, 0, W, fullH); }
     X.save();
     if (extraH > 0) { X.beginPath(); X.rect(0, 0, W, H); X.clip(); }
-    const autoClayScene = !!(activeSc && !activeSc.clay && typeof fxEnabled === 'function' && fxEnabled('clay', activeSc));
+    const activeStyle = typeof fxStyle === 'function' ? fxStyle(activeSc) : 'hand-drawn';
+    const isNativeClay = !!(activeSc && (activeSc.style === 'clay' || activeSc.fx?.style === 'clay' || activeSc.clay || activeSc.fx?.clay));
+    const isNativeStory = !!(activeSc && (activeSc.style === 'storybook' || activeSc.fx?.style === 'storybook' || activeSc.storybook || activeSc.fx?.storybook));
+    const autoClayScene = !!(activeSc && !isNativeClay && activeStyle === 'clay');
+    const autoStoryScene = !!(activeSc && !isNativeStory && activeStyle === 'storybook');
     X.save();
     if (autoClayScene && typeof withClayStyle === 'function') withClayStyle(null, () => fn(t));
+    else if (autoStoryScene && typeof withStorybookStyle === 'function') withStorybookStyle(null, () => fn(t));
     else fn(t);
     X.restore();
-    CAM = null; JIT = 0; LIGHT = null; CLAY_STYLE = null; X.setTransform(1, 0, 0, 1, 0, 0);
+    CAM = null; JIT = 0; LIGHT = null; CLAY_STYLE = null; STORYBOOK_STYLE = null; X.setTransform(1, 0, 0, 1, 0, 0);
     if (!transparent) {
       applyGrade();
       drawPaperFinish(t, activeSc);
@@ -283,6 +295,7 @@ function paintFrame(t, fn, { transparent = false, scene: activeSc = null } = {})
   } finally {
     _ACTIVE_SCENE = prevActiveSc;
     CLAY_STYLE = null;
+    STORYBOOK_STYLE = null;
   }
 }
 
