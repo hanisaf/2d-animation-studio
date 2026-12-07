@@ -27,7 +27,7 @@ All repository paths below are relative to the project root.
 
 1. Generate `art/bg_*.jpg` plates at `16:9` (and optimize to `~2240×1260` JPEG quality ~84 so files stay ~500–700 KB in Git). Declare `art: { key: 'art/bg_*.jpg' }` in `asset.js` so standalone JavaScript exports automatically inline the plates as data URLs.
 2. **Visually inspect every generated `bg_*.jpg` before writing coordinates** and record a `PLATE_META[key]` entry:
-   - `light`: `{ dir: [lx, ly], rim, shade, bounce, shadowColor, shadowSkew, shadowScaleY, shadowBlur }` (`dir` points *toward* the key light source in screen space, e.g. `[0.58, -0.81]` for an upper-right skylight).
+   - `light`: `{ dir: [lx, ly], rim, shade, bounce, shadowColor, shadowSkew, shadowScaleY, shadowBlur }` (`dir` points *toward* the key light source in screen space, e.g. `[0.58, -0.81]` for an upper-right skylight; `shadowSkew > 0` throws shadows left and `< 0` throws right; **sign of `shadowScaleY` sets depth direction**: positive `+` projects shadows *backward* away from camera for front-lit plates, negative `-` projects shadows *forward* toward camera for backlit windows/outdoor skies—always match the baked shadows in the plate!).
    - `dofZones`: `{ far: 2.1, tarmac: 1.35, mid: 0, near: 3.3 }` (optical macro blur in px by depth plane).
    - `lamps`: normalized `[u, v, radius, seed, strength, floorU, floorV]` for practical tungsten lamps.
    - `occluders`: normalized `[u, v]` polygons for pillars, flags/pedestals, window mullions, or counters that animated JS background props must pass *behind*.
@@ -91,7 +91,7 @@ Every animated JS background object (vehicles, clouds, climbing planes, carousel
      --sheet=1.6,4.8,8.6,13.4,18.2,22.2,25.4,29.2 \
      --cols=2 --w=960 --out=out/check/<scene_id>_clay_sheet.jpg
    ```
-3. Visually verify zero overlap between starburst SFX medallions, speech plaques, character faces, and foreground corner parallax; confirm clean `withPlateOccluders` masking and planted dual floor shadows.
+3. Visually verify zero overlap between starburst SFX medallions, speech plaques, character faces, and foreground corner parallax; confirm clean `withPlateOccluders` masking, planted dual floor shadows, and that every character's cast shadow angle (`shadowSkew` left/right and `shadowScaleY` forward/backward sign) runs parallel to the plate's baked shadows.
 4. Build the full 1080p 24fps MP4:
    ```sh
    node render.mjs --scene=<scene_id>_clay --build

@@ -255,12 +255,13 @@ function withClayStyle(cfg, fn) {
     lx: dir[0] / dl,
     ly: dir[1] / dl,
     hiCol: src.hiCol || '#FFF8EE',
-    hiAmt: src.hiAmt ?? .24,
+    hiAmt: src.hiAmt ?? .11,
     shCol: src.shCol || '#25121F',
-    shAmt: src.shAmt ?? .27,
-    seamAmt: src.seamAmt ?? .48,
+    shAmt: src.shAmt ?? .13,
+    seamAmt: src.seamAmt ?? .42,
     partShadow: src.partShadow !== false,
     boilScale: src.boilScale ?? .14,
+    suppressFloorOval: src.suppressFloorOval,
   };
   try { return fn(); } finally { CLAY_STYLE = prev; }
 }
@@ -309,18 +310,18 @@ function _paintClayPath(o, cs) {
   if (o.fill) {
     if (fillInfo && spanPx >= 5) {
       const g = X.createLinearGradient(cx + nlx * rx, cy + nly * ry, cx - nlx * rx, cy - nly * ry);
-      g.addColorStop(0, mixCol(o.fill, cs.hiCol, fillInfo.lum < 35 ? .16 : cs.hiAmt));
-      g.addColorStop(.48, o.fill);
+      g.addColorStop(0, mixCol(o.fill, cs.hiCol, fillInfo.lum < 35 ? .10 : cs.hiAmt));
+      g.addColorStop(.50, o.fill);
       g.addColorStop(1, mixCol(o.fill, cs.shCol, cs.shAmt));
       X.fillStyle = g;
     } else {
       X.fillStyle = o.fill;
     }
     if (cs.partShadow && o.stroke !== null && spanPx >= 7) {
-      X.shadowColor = 'rgba(32,16,26,0.24)';
-      X.shadowBlur = clamp(spanPx * .065, 2, 5.5);
-      X.shadowOffsetX = -cs.lx * 1.6;
-      X.shadowOffsetY = -cs.ly * 2.1;
+      X.shadowColor = 'rgba(32,16,26,0.15)';
+      X.shadowBlur = clamp(spanPx * .05, 1.5, 4.0);
+      X.shadowOffsetX = -cs.lx * 1.3;
+      X.shadowOffsetY = -cs.ly * 1.6;
     }
     X.fill(o.rule || 'nonzero');
     if (X.shadowBlur > 0) {
@@ -336,8 +337,8 @@ function _paintClayPath(o, cs) {
     if (o.fill) {
       // Sculpted clay crevice seam on dark-ink borders; preserve explicit colored borders (e.g. gold/cream trim).
       if (!o.stroke || sInfo?.darkInk) {
-        X.strokeStyle = fillInfo ? rgba(mixCol(o.fill, '#22101C', cs.seamAmt), .54) : 'rgba(42,22,32,0.36)';
-        X.lineWidth = baseLw * .62;
+        X.strokeStyle = fillInfo ? rgba(mixCol(o.fill, '#22101C', cs.seamAmt), .46) : 'rgba(42,22,32,0.32)';
+        X.lineWidth = baseLw * .60;
       } else {
         X.strokeStyle = rawS;
         X.lineWidth = baseLw;
@@ -345,22 +346,22 @@ function _paintClayPath(o, cs) {
       X.stroke();
     } else if (sInfo?.darkInk && lwScreen >= 6.5) {
       // Thick dark ink underlay of a two-pass IK limb/tube -> soft recessed clay separation shadow.
-      X.strokeStyle = 'rgba(42,22,32,0.34)';
+      X.strokeStyle = 'rgba(42,22,32,0.28)';
       X.lineWidth = baseLw * .9;
       if (cs.partShadow) {
-        X.shadowColor = 'rgba(28,14,22,0.22)';
-        X.shadowBlur = 3.5;
-        X.shadowOffsetX = -cs.lx * 1.5;
-        X.shadowOffsetY = -cs.ly * 2.0;
+        X.shadowColor = 'rgba(28,14,22,0.15)';
+        X.shadowBlur = 2.8;
+        X.shadowOffsetX = -cs.lx * 1.2;
+        X.shadowOffsetY = -cs.ly * 1.6;
       }
       X.stroke();
     } else if (sInfo && !sInfo.darkInk && lwScreen >= 4.2) {
-      // Colored cylinder limb/post -> 3D clay cylinder shading across the stroke span.
+      // Colored cylinder limb/post -> subtle 3D clay cylinder shading across the stroke span.
       const nr = Math.max(rx, baseLw * .65), nry = Math.max(ry, baseLw * .65);
       const g = X.createLinearGradient(cx + nlx * nr, cy + nly * nry, cx - nlx * nr, cy - nly * nry);
-      g.addColorStop(0, mixCol(rawS, cs.hiCol, .24));
+      g.addColorStop(0, mixCol(rawS, cs.hiCol, cs.hiAmt));
       g.addColorStop(.5, rawS);
-      g.addColorStop(1, mixCol(rawS, cs.shCol, .25));
+      g.addColorStop(1, mixCol(rawS, cs.shCol, cs.shAmt));
       X.strokeStyle = g;
       X.lineWidth = baseLw;
       X.stroke();
@@ -483,6 +484,12 @@ function smear(ptsNow, ptsPrev, o = {}) {
 }
 function ellipse(cx, cy, rx, ry, o = {}) {
   if (rx <= 0 || ry <= 0) return;
+  // When clayify() renders its own unified floor cast shadow, skip a rig's built-in flat floor oval
+  // (e.g. in Character Showcase poses that don't pass noShadow: true) so characters never get double shadows.
+  if (CLAY_STYLE?.suppressFloorOval != null && o.stroke === null && typeof o.fill === 'string' && o.fill.startsWith('rgba(') && ry < rx * .36) {
+    const [, py] = toPx(cx, cy);
+    if (Math.abs(py - CLAY_STYLE.suppressFloorOval) < Math.max(18, pxScale() * 1.6)) return;
+  }
   const j = JIT ? JIT / pxScale() : 0;
   _bbX0 = cx - rx; _bbY0 = cy - ry; _bbX1 = cx + rx; _bbY1 = cy + ry;
   X.beginPath(); X.ellipse(cx + jit(j * .5), cy + jit(j * .5), Math.max(.01, rx + jit(j * .5)), Math.max(.01, ry + jit(j * .5)), o.rot || 0, 0, TAU);
@@ -778,6 +785,7 @@ function castShadow(fn, footX, footY, o = {}) {
     shadow = cvC;
   }
   const dir = effCfg?.dir || [-.7, -.7];
+  // Head (sx, sy - h) maps to (sx - skew * h, sy - scaleY * h): skew > 0 throws left, scaleY < 0 throws forward (backlit).
   const skew = o.skew ?? effCfg?.shadowSkew ?? clamp(dir[0] * .65, -1.2, 1.2);
   const scaleY = o.scaleY ?? effCfg?.shadowScaleY ?? .26;
   X.save(); X.setTransform(1, 0, 0, 1, 0, 0);
@@ -897,18 +905,18 @@ function _applyClaySurface(cvA, cA, rw, rh, cfg = {}, patOpts = null) {
     cA.drawImage(cvE, 0, 0, mw, mh, 0, 0, rw, rh);
     cA.restore();
   };
-  // 1. Macro wraparound plasticine form shadow + soft waxy satin specular sheen.
-  bevelPass(lx * ((cfg.shadePx ?? 16) * .5), ly * ((cfg.shadePx ?? 16) * .5), cfg.shade || 'rgba(36,18,28,0.27)', cfg.shadeBlur ?? 7);
-  bevelPass(-lx * ((cfg.rimPx ?? 6.5) * .5), -ly * ((cfg.rimPx ?? 6.5) * .5), cfg.rim || 'rgba(255,249,235,0.31)', cfg.rimBlur ?? 4.2);
+  // 1. Subtle macro wraparound plasticine form shadow + soft waxy satin sheen.
+  bevelPass(lx * ((cfg.shadePx ?? 12) * .5), ly * ((cfg.shadePx ?? 12) * .5), cfg.shade || 'rgba(36,18,28,0.15)', cfg.shadeBlur ?? 6);
+  bevelPass(-lx * ((cfg.rimPx ?? 5) * .5), -ly * ((cfg.rimPx ?? 5) * .5), cfg.rim || 'rgba(255,249,235,0.18)', cfg.rimBlur ?? 3.5);
 
   // 2. Subtle warm tabletop bounce tint across lower silhouette & optional environmental tint.
   if (cfg.bounce !== false) {
     cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
     cA.globalCompositeOperation = 'source-atop';
     const by1 = patOpts?.ay != null ? clamp(patOpts.ay, rh * .35, rh) : rh;
-    const by0 = Math.max(0, by1 - Math.max(90, rh * .34));
+    const by0 = Math.max(0, by1 - Math.max(80, rh * .30));
     const bg = cA.createLinearGradient(0, by1, 0, by0);
-    bg.addColorStop(0, cfg.bounce || 'rgba(206,154,112,0.13)');
+    bg.addColorStop(0, cfg.bounce || 'rgba(206,154,112,0.06)');
     bg.addColorStop(1, 'rgba(206,154,112,0)');
     cA.fillStyle = bg; cA.fillRect(0, by0, rw, by1 - by0 + 16);
     cA.restore();
@@ -929,7 +937,7 @@ function _applyClaySurface(cvA, cA, rw, rh, cfg = {}, patOpts = null) {
       const sx = (patOpts?.flip ? -1 : 1) * pSc, sy = pSc;
       cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
       cA.globalCompositeOperation = 'source-atop';
-      cA.globalAlpha = cfg.texAlpha ?? .88;
+      cA.globalAlpha = cfg.texAlpha ?? .58;
       cA.translate(ax, ay); cA.scale(sx, sy);
       cA.fillStyle = pat;
       cA.fillRect(-ax / sx - 16, -ay / sy - 16, rw / Math.abs(sx) + 32, rh / sy + 32);
@@ -976,11 +984,16 @@ function clayify(fn, o = {}) {
   cA.beginPath(); cA.rect(0, 0, rw, rh); cA.clip();
   cA.setTransform(m.a, m.b, m.c, m.d, m.e - rx0, m.f - ry0);
 
+  const shMode = o.shadow === undefined ? (hasAnchor ? 'floor' : false) : o.shadow;
+  const styleCfg = (shMode === 'floor' || shMode === 'table') && hasAnchor
+    ? { ...cfg, suppressFloorOval: sy - ry0 }
+    : cfg;
+
   const ov0 = OVERLAYS.length;
   X = cA;
   let res;
   try {
-    res = withClayStyle(cfg, fn);
+    res = withClayStyle(styleCfg, fn);
   } finally {
     X = outer;
     cA.restore();
@@ -1011,8 +1024,7 @@ function clayify(fn, o = {}) {
   _applyClaySurface(cvA, cA, rw, rh, cfg, { ax: sx - rx0, ay: sy - airPx - ry0, s, flip: !!o.flip });
   cA.restore();
 
-  // Grounding shadows & optional floor reflection in outer screen space before blitting cvA.
-  const shMode = o.shadow === undefined ? (hasAnchor ? 'floor' : false) : o.shadow;
+  // Grounding shadow & optional floor reflection in outer screen space before blitting cvA.
   X.save();
   X.setTransform(1, 0, 0, 1, 0, 0);
 
@@ -1035,42 +1047,43 @@ function clayify(fn, o = {}) {
     cS.save(); cS.setTransform(1, 0, 0, 1, 0, 0); cS.clearRect(0, 0, mw + 4, mh + 4);
     cS.drawImage(cvA, 0, 0, rw, rh, 0, 0, mw, mh);
     cS.globalCompositeOperation = 'source-in';
-    cS.fillStyle = o.shadowColor ?? cfg.shadowColor ?? 'rgba(34,18,28,0.25)';
+    cS.fillStyle = o.shadowColor ?? cfg.shadowColor ?? 'rgba(34,18,28,0.24)';
     cS.fillRect(0, 0, mw, mh);
     cS.restore();
 
-    const blurPx = (o.shadowBlur ?? cfg.shadowBlur ?? 6) * (1 + (1 - airFade) * .8);
+    const blurPx = (o.shadowBlur ?? cfg.shadowBlur ?? 5.5) * (1 + (1 - airFade) * .8);
     const cvSB = _getClayBuf(7, mw + 4, mh + 4), cSB = cvSB._ctx;
     cSB.save(); cSB.setTransform(1, 0, 0, 1, 0, 0); cSB.clearRect(0, 0, mw + 4, mh + 4);
     cSB.filter = `blur(${Math.max(.5, blurPx * .5).toFixed(2)}px)`;
     cSB.drawImage(cvS, 0, 0, mw, mh, 0, 0, mw, mh);
     cSB.restore();
 
+    // Head (sx, sy - h) maps to (sx - skew * h, gY - scaleY * h): skew > 0 throws left, scaleY < 0 throws forward (backlit).
     const skew = o.shadowSkew ?? cfg.shadowSkew ?? clamp(lx * .62, -1.15, 1.15);
     const scaleY = o.shadowScaleY ?? cfg.shadowScaleY ?? .26;
     X.save();
     X.globalAlpha *= airFade;
-    X.translate(sx, gY + (o.shadowDy ?? 3));
+    X.translate(sx, gY + (o.shadowDy ?? 1));
     X.transform(1, 0, skew, scaleY, 0, 0);
     X.translate(-sx, -sy);
     X.drawImage(cvSB, 0, 0, mw, mh, rx0, ry0, rw, rh);
     X.restore();
 
-    // Tight dark ambient-occlusion contact crease directly beneath the clay base.
-    if (shMode !== 'air' && o.contact !== false) {
+    // Optional contact crease (opt-in only so floor shadow never reads as a double shadow).
+    if (shMode !== 'air' && o.contact === true) {
       const ck = clamp(1 - (o.jump || 0) / 6.5, .15, 1);
       const crx = Math.max(8, (o.contactRx ?? s * 3.1) * ck);
       const cry = Math.max(4, (o.contactRy ?? s * .65) * ck);
-      const cg = X.createRadialGradient(sx, gY + 3, 1, sx, gY + 3, crx);
-      cg.addColorStop(0, `rgba(26,12,20,${((o.contactAlpha ?? .50) * ck).toFixed(3)})`);
-      cg.addColorStop(.62, `rgba(34,16,26,${((o.contactAlpha ?? .50) * .32 * ck).toFixed(3)})`);
+      const cg = X.createRadialGradient(sx, gY + 2, 1, sx, gY + 2, crx);
+      cg.addColorStop(0, `rgba(26,12,20,${((o.contactAlpha ?? .36) * ck).toFixed(3)})`);
+      cg.addColorStop(.62, `rgba(34,16,26,${((o.contactAlpha ?? .36) * .28 * ck).toFixed(3)})`);
       cg.addColorStop(1, 'rgba(34,16,26,0)');
       X.fillStyle = cg;
-      X.beginPath(); X.ellipse(sx, gY + 3, crx, cry, 0, 0, TAU); X.fill();
+      X.beginPath(); X.ellipse(sx, gY + 2, crx, cry, 0, 0, TAU); X.fill();
     }
   } else if (shMode === 'wall') {
     X.save();
-    X.shadowColor = o.shadowColor ?? cfg.shadowColor ?? 'rgba(32,16,24,0.34)';
+    X.shadowColor = o.shadowColor ?? cfg.shadowColor ?? 'rgba(32,16,24,0.30)';
     X.shadowBlur = o.shadowBlur ?? 7;
     X.shadowOffsetX = -lx * (o.wallDist ?? 7);
     X.shadowOffsetY = -ly * (o.wallDist ?? 9);
@@ -1080,12 +1093,12 @@ function clayify(fn, o = {}) {
     return res;
   }
 
-  // Subtle ambient separation shadow against background plate + crisp clay puppet blit.
-  if (o.dropShadow !== false) {
-    X.shadowColor = 'rgba(34,16,26,0.18)';
-    X.shadowBlur = 8;
-    X.shadowOffsetX = -lx * 2.2;
-    X.shadowOffsetY = 3.5;
+  // Optional body drop shadow (opt-in only; omitted when floor shadow is present to prevent double shadows).
+  if (o.dropShadow === true) {
+    X.shadowColor = 'rgba(34,16,26,0.16)';
+    X.shadowBlur = 7;
+    X.shadowOffsetX = -lx * 2.0;
+    X.shadowOffsetY = 3.0;
   }
   X.drawImage(cvA, 0, 0, rw, rh, rx0, ry0, rw, rh);
   X.restore();
