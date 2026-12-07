@@ -233,7 +233,702 @@
     X.restore();
   }
 
-  // ---------- Painted Background Renderer (Ken Burns Pan & Zoom) ----------
+  // ---------- Expressive Motivated Camera Helper (Organic Breathing + Beat Micro-Impulses) ----------
+  function computeShotCam(t, lt, dur, cfg = {}) {
+    const p = easeInOut(seg(lt, 0, dur));
+    const zoom = lerp(cfg.z0 ?? 1.02, cfg.z1 ?? 1.08, p);
+    const breathX = Math.sin(t * 0.52 + (cfg.seed ?? 0)) * (cfg.breath ?? 3.8);
+    const breathY = Math.cos(t * 0.41 + (cfg.seed ?? 0) * 1.7) * ((cfg.breath ?? 3.8) * 0.58);
+    let panX = lerp(cfg.x0 ?? 0, cfg.x1 ?? 0, p) + breathX;
+    let panY = lerp(cfg.y0 ?? 0, cfg.y1 ?? 0, p) + breathY;
+    let shakeX = 0, shakeY = 0, punchZoom = 0;
+    for (const imp of cfg.impulses || []) {
+      const age = lt - imp.at;
+      if (age >= 0 && age < (imp.len ?? 0.65)) {
+        const decay = Math.exp(-age * (imp.damp ?? 6.8));
+        const amp = (imp.amp ?? 8) * decay;
+        shakeX += Math.sin(age * (imp.freq ?? 44)) * amp * 0.75;
+        shakeY += Math.cos(age * (imp.freq ?? 44) * 1.18) * amp;
+        punchZoom += (imp.zoom ?? 0.012) * Math.sin(clamp(age / 0.22) * Math.PI) * decay;
+      }
+    }
+    return { zoom: zoom + punchZoom, panX: panX + shakeX, panY: panY + shakeY, shakeX, shakeY };
+  }
+
+  // ---------- Strip-Warp Helper (Animate Actual Painted Pixels Seamlessly!) ----------
+  // Horizontal-displacement breeze/water warp (anchored at top for hanging silks, bottom for trees, or center for water).
+  function warpImgWaveH(img, dw, dh, u0, v0, u1, v1, t, opts = {}) {
+    const strips = opts.strips ?? 22;
+    const amp = opts.amp ?? 6.0;
+    const freq = opts.freq ?? 4.2;
+    const speed = opts.speed ?? 2.6;
+    const phase = opts.phase ?? 0;
+    const anchor = opts.anchor ?? 'top'; // 'top' | 'bottom' | 'water'
+    const padU = opts.padU ?? 0.012;
+    const iw = img.width, ih = img.height;
+    const uMin = Math.max(0, u0 - padU), uMax = Math.min(1, u1 + padU);
+    const sX = uMin * iw, sW = (uMax - uMin) * iw;
+    const dX0 = -dw / 2 + uMin * dw, dW = (uMax - uMin) * dw;
+
+    X.save();
+    if (opts.ellipseClip) {
+      const [cu, cv, ru, rv] = opts.ellipseClip;
+      X.beginPath();
+      X.ellipse(-dw / 2 + cu * dw, -dh / 2 + cv * dh, ru * dw, rv * dh, 0, 0, TAU);
+      X.clip();
+    } else {
+      X.beginPath();
+      X.rect(dX0, -dh / 2 + v0 * dh, dW, (v1 - v0) * dh);
+      X.clip();
+    }
+    for (let i = 0; i < strips; i++) {
+      const k0 = i / strips, k1 = (i + 1) / strips, km = (k0 + k1) * 0.5;
+      const sv0 = lerp(v0, v1, k0), sv1 = lerp(v0, v1, k1);
+      const sy = sv0 * ih, sh = Math.max(1, (sv1 - sv0) * ih);
+      const dy = -dh / 2 + sv0 * dh, stripH = (sv1 - sv0) * dh + 1.2;
+      const weight = anchor === 'bottom'
+        ? Math.pow(1 - km, 1.35)
+        : anchor === 'water'
+          ? Math.sin(km * Math.PI)
+          : Math.pow(km, 1.35);
+      const dx = Math.sin(t * speed - km * freq + phase) * amp * weight;
+      X.drawImage(img, sX, sy, sW, sh, dX0 + dx, dy, dW, stripH);
+    }
+    X.restore();
+  }
+
+  // Soft storybook gouache cloud (painted in plate coordinates)
+  function drawGouacheCloud(cx, cy, sc, alpha = 0.68) {
+    X.save();
+    X.translate(cx, cy);
+    X.scale(sc, sc);
+    X.globalAlpha *= alpha;
+    X.fillStyle = '#FFF9EC';
+    X.beginPath();
+    X.ellipse(0, 6, 62, 22, 0, 0, TAU);
+    X.ellipse(-34, 4, 34, 20, 0, 0, TAU);
+    X.ellipse(34, 6, 36, 18, 0, 0, TAU);
+    X.ellipse(-8, -10, 34, 24, 0, 0, TAU);
+    X.ellipse(20, -6, 26, 20, 0, 0, TAU);
+    X.fill();
+    X.fillStyle = 'rgba(222, 198, 178, 0.35)';
+    X.beginPath();
+    X.ellipse(0, 14, 58, 11, 0, 0, TAU);
+    X.fill();
+    X.restore();
+  }
+
+  // Soft warm flickering lantern / chandelier halo
+  function drawWarmGlow(cx, cy, r, t, seed = 0, strength = 0.42, colCore = '255, 244, 196', colEdge = '248, 182, 74') {
+    const flick = 0.84 + 0.16 * Math.sin(t * 4.3 + seed * 2.1) * Math.cos(t * 2.7 + seed);
+    const rr = r * (0.95 + 0.06 * Math.sin(t * 3.1 + seed));
+    X.save();
+    X.globalCompositeOperation = 'screen';
+    const g = X.createRadialGradient(cx, cy, rr * 0.05, cx, cy, rr);
+    g.addColorStop(0, `rgba(${colCore}, ${(strength * flick).toFixed(3)})`);
+    g.addColorStop(0.42, `rgba(${colEdge}, ${(strength * 0.48 * flick).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${colEdge}, 0)`);
+    X.fillStyle = g;
+    X.beginPath();
+    X.arc(cx, cy, rr, 0, TAU);
+    X.fill();
+    X.restore();
+  }
+
+  // Lively animated turquoise fountain plume + concentric water ripples + splashing droplets
+  function drawAnimatedFountain(cx, cy, rx, ry, jetH, t, opts = {}) {
+    const droplets = opts.droplets ?? 14;
+    const arcs = opts.arcs ?? 6;
+    X.save();
+    // 1. Expanding concentric water ripples
+    for (let i = 0; i < 5; i++) {
+      const u = frac(t * 0.58 + i / 5);
+      const a = Math.sin(u * Math.PI) * 0.52;
+      X.strokeStyle = `rgba(240, 252, 250, ${a.toFixed(3)})`;
+      X.lineWidth = lerp(2.8, 1.0, u);
+      X.beginPath();
+      X.ellipse(cx, cy, lerp(rx * 0.12, rx * 0.92, u), lerp(ry * 0.12, ry * 0.92, u), 0, 0, TAU);
+      X.stroke();
+    }
+    // 2. Shimmering surface glints inside basin
+    for (let i = 0; i < 10; i++) {
+      const ang = i * 2.39 + t * 0.25;
+      const rad = 0.25 + (hash(i * 7.1) * 0.62);
+      const gx = cx + Math.cos(ang) * rx * rad;
+      const gy = cy + Math.sin(ang) * ry * rad;
+      const tw = Math.pow(0.5 + 0.5 * Math.sin(t * 5.2 + i * 3.1), 2);
+      X.fillStyle = `rgba(255, 253, 244, ${(0.55 * tw).toFixed(3)})`;
+      X.beginPath();
+      X.ellipse(gx, gy, 5.5 * tw + 1.5, 1.8, 0, 0, TAU);
+      X.fill();
+    }
+    // 3. Central bubbling vertical jet + curving parabolic spray arcs
+    const spoutY = opts.spoutY ?? cy;
+    const peakY = spoutY - jetH * (0.94 + 0.08 * Math.sin(t * 8.5));
+    const jetGrad = X.createLinearGradient(cx, spoutY, cx, peakY);
+    jetGrad.addColorStop(0, 'rgba(225, 250, 248, 0.78)');
+    jetGrad.addColorStop(0.6, 'rgba(252, 255, 255, 0.88)');
+    jetGrad.addColorStop(1, 'rgba(255, 255, 255, 0.45)');
+    X.strokeStyle = jetGrad;
+    X.lineWidth = opts.jetW ?? 6.5;
+    X.lineCap = 'round';
+    X.beginPath();
+    X.moveTo(cx, spoutY);
+    X.quadraticCurveTo(cx + Math.sin(t * 7.2) * 3, (spoutY + peakY) * 0.5, cx + Math.sin(t * 6.4) * 2.5, peakY);
+    X.stroke();
+
+    // Parabolic arching water streams + animated spray pearls
+    for (let i = 0; i < arcs; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const spread = (0.38 + (Math.floor(i / 2) / Math.max(1, Math.floor(arcs / 2))) * 0.52) * side;
+      const landX = cx + spread * rx * (opts.arcSpread ?? 0.52);
+      const landY = cy + Math.sin(i * 1.9) * ry * 0.22;
+      const apexY = peakY - (6 + (i % 3) * 5) + Math.sin(t * 7 + i * 1.4) * 4;
+      X.strokeStyle = 'rgba(244, 253, 252, 0.58)';
+      X.lineWidth = 2.4;
+      X.beginPath();
+      X.moveTo(cx, peakY + 8);
+      X.quadraticCurveTo((cx + landX) * 0.5, apexY, landX, landY);
+      X.stroke();
+    }
+    for (let i = 0; i < droplets; i++) {
+      const u = frac(t * (1.15 + (i % 4) * 0.16) + i / droplets);
+      const dir = (hash(i * 5.3) - 0.5) * 2;
+      const spanX = dir * rx * (opts.arcSpread ?? 0.58);
+      const px = cx + spanX * u;
+      const arcH = jetH * (0.85 + hash(i * 9.1) * 0.28);
+      const py = lerp(spoutY, cy + (hash(i * 2.7) - 0.5) * ry * 0.3, u) - Math.sin(u * Math.PI) * arcH;
+      const a = Math.sin(u * Math.PI) * 0.88;
+      X.fillStyle = `rgba(255, 254, 248, ${a.toFixed(3)})`;
+      X.beginPath();
+      X.arc(px, py, 2.2 + (1 - u) * 1.8, 0, TAU);
+      X.fill();
+    }
+    // Optional upper-bowl spillover cascades (Al-Azm Qa'a tiered fasqiya)
+    if (opts.bowlSpill) {
+      const { bowlY, bowlRx } = opts.bowlSpill;
+      for (let i = 0; i < 6; i++) {
+        const bx = cx + lerp(-bowlRx, bowlRx, (i + 0.5) / 6);
+        const phase = frac(t * 1.8 + i * 0.27);
+        const dropY = lerp(bowlY, cy - 2, phase);
+        X.strokeStyle = 'rgba(240, 252, 250, 0.52)';
+        X.lineWidth = 2.0;
+        X.beginPath();
+        X.moveTo(bx, bowlY);
+        X.quadraticCurveTo(bx + (bx - cx) * 0.12, (bowlY + cy) * 0.5, bx + (bx - cx) * 0.18, cy - 2);
+        X.stroke();
+        X.fillStyle = `rgba(255, 255, 255, ${(Math.sin(phase * Math.PI) * 0.85).toFixed(3)})`;
+        X.beginPath();
+        X.arc(bx + (bx - cx) * 0.18 * phase, dropY, 2.2, 0, TAU);
+        X.fill();
+      }
+    }
+    X.restore();
+  }
+
+  // ---------- Location-Specific Living Backdrop Painter (Runs INSIDE Plate Camera Transform!) ----------
+  function paintLivingBackdropDetails(key, img, dw, dh, t) {
+    const px = u => -dw / 2 + u * dw;
+    const py = v => -dh / 2 + v * dh;
+
+    if (key === 'airport') {
+      // 1. Clipped arched window sky: drifting clouds + distant climbing Damascus airliner + contrail
+      X.save();
+      X.beginPath();
+      X.moveTo(px(0.215), py(0.64));
+      X.lineTo(px(0.215), py(0.36));
+      X.quadraticCurveTo(px(0.50), py(-0.07), px(0.785), py(0.36));
+      X.lineTo(px(0.785), py(0.64));
+      X.closePath();
+      X.clip();
+
+      // Drifting sunlit clouds outside the terminal glass (high above the flags)
+      for (let i = 0; i < 4; i++) {
+        const u = frac(t * (0.011 + i * 0.0025) + i * 0.27);
+        drawGouacheCloud(px(lerp(0.18, 0.82, u)), py(0.15 + (i % 3) * 0.052), 0.72 + (i % 2) * 0.30, 0.52);
+      }
+
+      // Distant airliner climbing smoothly high above Mount Qasioun and both flags
+      const jetU = frac(t * 0.042 + 0.12);
+      const jx = px(lerp(0.24, 0.78, jetU));
+      const jy = py(lerp(0.285, 0.135, jetU));
+      // Soft chalky contrail behind distant jet
+      const trailGrad = X.createLinearGradient(jx - 210, jy + 72, jx - 12, jy + 4);
+      trailGrad.addColorStop(0, 'rgba(255, 250, 236, 0)');
+      trailGrad.addColorStop(1, 'rgba(255, 250, 236, 0.52)');
+      X.strokeStyle = trailGrad;
+      X.lineWidth = 4.2;
+      X.lineCap = 'round';
+      X.beginPath();
+      X.moveTo(jx - 210, jy + 72);
+      X.lineTo(jx - 14, jy + 5);
+      X.stroke();
+
+      X.save();
+      X.translate(jx, jy);
+      X.rotate(-0.27);
+      X.scale(0.68, 0.68);
+      X.fillStyle = '#FBF6EA';
+      X.strokeStyle = 'rgba(74, 42, 59, 0.55)';
+      X.lineWidth = 2.0;
+      X.beginPath();
+      X.ellipse(0, 0, 34, 7.5, 0, 0, TAU);
+      X.fill(); X.stroke();
+      // Teal tail fin & swept wing matching the Syrian airliner aesthetic
+      X.fillStyle = '#3E8D86';
+      X.beginPath(); X.moveTo(-26, -3); X.lineTo(-37, -18); X.lineTo(-22, -18); X.lineTo(-15, -4); X.closePath(); X.fill();
+      X.beginPath(); X.moveTo(-6, 1); X.lineTo(-18, 15); X.lineTo(-4, 13); X.lineTo(8, 2); X.closePath(); X.fill();
+      X.restore();
+
+      // Re-stroke thin architectural glass mullions softly in front so clouds & climbing jet sit OUTSIDE the window
+      X.strokeStyle = 'rgba(130, 86, 56, 0.48)';
+      X.lineWidth = 5;
+      for (const mu of [0.348, 0.448, 0.558, 0.658]) {
+        X.beginPath(); X.moveTo(px(mu), py(0.08)); X.lineTo(px(mu), py(0.64)); X.stroke();
+      }
+      X.beginPath(); X.moveTo(px(0.21), py(0.258)); X.lineTo(px(0.79), py(0.258)); X.stroke();
+      X.restore();
+
+      // Blinking aviation beacons on the parked airliner (wingtip & tail strobe)
+      const strobe = Math.pow(Math.max(0, Math.sin(t * 4.8)), 6);
+      if (strobe > 0.05) {
+        drawWarmGlow(px(0.676), py(0.434), 22, t, 1, 0.65 * strobe, '255, 160, 120', '235, 70, 56');
+        drawWarmGlow(px(0.552), py(0.546), 18, t, 2, 0.55 * strobe, '255, 250, 220', '255, 220, 120');
+      }
+
+      // 2. Gently swaying indoor palm fronds on left & right walls
+      warpImgWaveH(img, dw, dh, 0.0, 0.24, 0.115, 0.54, t, { strips: 16, amp: 4.8, freq: 3.2, speed: 1.9, anchor: 'bottom', padU: 0.008 });
+      warpImgWaveH(img, dw, dh, 0.885, 0.25, 1.0, 0.55, t, { strips: 16, amp: 4.8, freq: 3.2, speed: 2.0, phase: 1.3, anchor: 'bottom', padU: 0.008 });
+
+      // 4. Warm breathing glow on the 4 brass globe pendant lamps
+      for (const [lu, lv, lr, sd] of [[0.111, 0.138, 95, 1], [0.215, 0.244, 72, 2], [0.793, 0.246, 72, 3], [0.895, 0.136, 95, 4]]) {
+        drawWarmGlow(px(lu), py(lv), lr, t, sd, 0.34);
+      }
+      return;
+    }
+
+    if (key === 'umayyad_court') {
+      // 1. Drifting painted clouds in the upper turquoise Damascus sky
+      X.save();
+      X.beginPath();
+      X.rect(px(0), py(0), dw, dh * 0.34);
+      X.clip();
+      for (let i = 0; i < 4; i++) {
+        const u = frac(t * (0.009 + i * 0.002) + i * 0.26);
+        drawGouacheCloud(px(lerp(-0.08, 1.08, u)), py(0.08 + (i % 3) * 0.055), 0.85 + (i % 2) * 0.35, 0.42);
+      }
+      X.restore();
+
+      // 2. Slowly drifting sunlit cloud-shadow band gliding across the polished marble courtyard
+      const shU = frac(t * 0.032 + 0.15);
+      const shX = px(lerp(-0.35, 1.35, shU));
+      X.save();
+      const sg = X.createLinearGradient(shX - 240, py(0.66), shX + 240, py(1.0));
+      sg.addColorStop(0, 'rgba(64, 48, 72, 0)');
+      sg.addColorStop(0.5, 'rgba(64, 48, 72, 0.11)');
+      sg.addColorStop(1, 'rgba(64, 48, 72, 0)');
+      X.fillStyle = sg;
+      X.fillRect(px(0), py(0.66), dw, dh * 0.34);
+      X.restore();
+
+      // 3. Golden mosaic shimmer on the Dome of the Treasury & sunlit marble sparkles
+      for (let i = 0; i < 10; i++) {
+        const gx = px(0.765 + hash(i * 4.1) * 0.155);
+        const gy = py(0.30 + hash(i * 6.7) * 0.175);
+        const tw = Math.pow(0.5 + 0.5 * Math.sin(t * 3.8 + i * 2.4), 3);
+        if (tw > 0.2) drawStarFlair(gx, gy, 4.5 + tw * 5.5, `rgba(255, 246, 198, ${(tw * 0.85).toFixed(3)})`);
+      }
+      for (let i = 0; i < 8; i++) {
+        const mx = px(0.12 + hash(i * 8.3) * 0.72);
+        const my = py(0.71 + hash(i * 5.9) * 0.22);
+        const tw = Math.pow(0.5 + 0.5 * Math.sin(t * 2.9 + i * 3.2), 3);
+        X.fillStyle = `rgba(255, 250, 232, ${(tw * 0.42).toFixed(3)})`;
+        X.beginPath(); X.ellipse(mx, my, 18 * tw + 6, 3.2, 0, 0, TAU); X.fill();
+      }
+      return;
+    }
+
+    if (key === 'umayyad_in') {
+      // 1. Breathing golden clerestory sunbeams from the upper-right arched windows
+      X.save();
+      X.globalCompositeOperation = 'screen';
+      const pulse = 0.82 + 0.18 * Math.sin(t * 0.9);
+      for (let i = 0; i < 3; i++) {
+        const su = 0.695 + i * 0.048;
+        const sv = 0.19 - i * 0.055;
+        const drift = Math.sin(t * 0.65 + i * 1.4) * 18;
+        const bg = X.createLinearGradient(px(su), py(sv), px(su - 0.34), py(0.76));
+        bg.addColorStop(0, `rgba(255, 242, 200, ${(0.16 * pulse).toFixed(3)})`);
+        bg.addColorStop(0.65, `rgba(255, 232, 178, ${(0.06 * pulse).toFixed(3)})`);
+        bg.addColorStop(1, 'rgba(255, 232, 178, 0)');
+        X.fillStyle = bg;
+        X.beginPath();
+        X.moveTo(px(su) - 18, py(sv));
+        X.lineTo(px(su) + 22, py(sv));
+        X.lineTo(px(su - 0.26) + drift, py(0.78));
+        X.lineTo(px(su - 0.38) + drift, py(0.78));
+        X.closePath();
+        X.fill();
+      }
+      X.restore();
+
+      // 2. Three glowing, gently flickering Golden Chandeliers + twinkling crystal drops
+      const chandeliers = [
+        [0.500, 0.132, 165, 1, 0.50],
+        [0.384, 0.342, 110, 2, 0.44],
+        [0.615, 0.342, 110, 3, 0.44],
+      ];
+      for (const [cu, cv, cr, sd, st] of chandeliers) {
+        drawWarmGlow(px(cu), py(cv), cr, t, sd, st);
+        for (let c = -2; c <= 2; c++) {
+          const tw = Math.pow(0.5 + 0.5 * Math.sin(t * 6.2 + sd * 3.1 + c * 1.9), 2);
+          X.fillStyle = `rgba(255, 252, 224, ${(0.45 + 0.5 * tw).toFixed(3)})`;
+          X.beginPath();
+          X.arc(px(cu) + c * (cr * 0.14), py(cv) + Math.abs(c) * 3 - 4, 2.2 + tw * 2.2, 0, TAU);
+          X.fill();
+        }
+      }
+      // Subtle emerald glow breathing across the Shrine of Prophet Yahya dome
+      drawWarmGlow(px(0.500), py(0.345), 115, t, 5, 0.16, '182, 245, 212', '86, 178, 140');
+      return;
+    }
+
+    if (key === 'azm_court') {
+      // 1. Drifting sky clouds + gently swaying cypress & bitter-orange tree crown
+      X.save();
+      X.beginPath(); X.rect(px(0), py(0), dw, dh * 0.245); X.clip();
+      for (let i = 0; i < 3; i++) {
+        const u = frac(t * (0.010 + i * 0.002) + i * 0.34);
+        drawGouacheCloud(px(lerp(-0.08, 1.08, u)), py(0.08 + i * 0.035), 0.78 + (i % 2) * 0.28, 0.45);
+      }
+      X.restore();
+      warpImgWaveH(img, dw, dh, 0.372, 0.0, 0.466, 0.246, t, { strips: 14, amp: 4.5, freq: 2.8, speed: 1.7, anchor: 'bottom', padU: 0.010 });
+      warpImgWaveH(img, dw, dh, 0.805, 0.185, 1.0, 0.520, t, { strips: 18, amp: 5.8, freq: 3.4, speed: 2.1, phase: 0.9, anchor: 'bottom', padU: 0.012 });
+
+      // 2. Warm breathing shimmer on the 5 courtyard arcade lanterns
+      for (let i = 0; i < 5; i++) {
+        drawWarmGlow(px(0.228 + i * 0.136), py(0.418), 54, t, i + 1, 0.30);
+      }
+
+      // 3. Living Turquoise Octagonal Fountain (Bahra): water shimmer warp + ripples + lively jet & droplets!
+      warpImgWaveH(img, dw, dh, 0.0, 0.730, 0.245, 0.880, t, {
+        strips: 18, amp: 3.4, freq: 8.5, speed: 3.4, anchor: 'water', padU: 0.006,
+        ellipseClip: [0.092, 0.805, 0.145, 0.068],
+      });
+      drawAnimatedFountain(px(0.089), py(0.806), dw * 0.125, dh * 0.052, dh * 0.145, t, {
+        spoutY: py(0.794), jetW: 6.2, droplets: 16, arcs: 6, arcSpread: 0.50,
+      });
+
+      // 4. Drifting white Damascus orange-blossom petals fluttering lazily from the naranj tree
+      for (let i = 0; i < 14; i++) {
+        const u = frac(t * (0.085 + (i % 4) * 0.018) + i * 0.19);
+        const bx = px(lerp(0.95 - (i % 3) * 0.06, 0.28 + (i % 5) * 0.11, u)) + Math.sin(t * 2.6 + i * 2.1) * 24;
+        const by = py(lerp(0.26 + (i % 4) * 0.055, 0.78 + (i % 3) * 0.06, u)) + Math.cos(t * 3.1 + i) * 12;
+        const alpha = Math.sin(u * Math.PI) * 0.86;
+        X.save();
+        X.translate(bx, by);
+        X.rotate(t * (1.8 + (i % 3) * 0.7) + i);
+        X.globalAlpha *= alpha;
+        X.fillStyle = i % 4 === 0 ? '#96B56A' : '#FFFDF5';
+        X.strokeStyle = 'rgba(74, 42, 59, 0.35)';
+        X.lineWidth = 1.1;
+        X.beginPath();
+        X.ellipse(0, 0, i % 4 === 0 ? 7.5 : 5.5, i % 4 === 0 ? 3.5 : 4.0, 0, 0, TAU);
+        X.fill(); X.stroke();
+        X.restore();
+      }
+      return;
+    }
+
+    if (key === 'azm_qaa') {
+      // 1. Living Indoor Marble Fountain (Fasqiya) in center of the Qa'a!
+      warpImgWaveH(img, dw, dh, 0.395, 0.568, 0.605, 0.650, t, {
+        strips: 16, amp: 2.8, freq: 9.0, speed: 3.1, anchor: 'water', padU: 0.005,
+        ellipseClip: [0.500, 0.610, 0.098, 0.036],
+      });
+      drawAnimatedFountain(px(0.500), py(0.612), dw * 0.088, dh * 0.030, dh * 0.044, t, {
+        spoutY: py(0.542), jetW: 4.0, droplets: 10, arcs: 4, arcSpread: 0.32,
+        bowlSpill: { bowlY: py(0.565), bowlRx: dw * 0.028 },
+      });
+
+      // 2. Flickering brass ceiling & alcove lanterns
+      const qaaLanterns = [
+        [0.500, 0.168, 130, 1, 0.48],
+        [0.288, 0.195, 96, 2, 0.40],
+        [0.712, 0.195, 96, 3, 0.40],
+        [0.114, 0.258, 72, 4, 0.34],
+        [0.886, 0.258, 72, 5, 0.34],
+        [0.336, 0.334, 62, 6, 0.30],
+        [0.664, 0.334, 62, 7, 0.30],
+      ];
+      for (const [lu, lv, lr, sd, st] of qaaLanterns) drawWarmGlow(px(lu), py(lv), lr, t, sd, st);
+
+      // 3. Soft breathing stained-glass (qamariya) jewel sparkles & sunlit shafts on the right arches
+      const jewelCols = ['255,212,110', '238,118,128', '118,214,192', '142,178,248'];
+      for (let i = 0; i < 12; i++) {
+        const jx = px(0.62 + (i % 4) * 0.07 + Math.sin(t * 0.7 + i) * 0.015);
+        const jy = py(0.26 + Math.floor(i / 4) * 0.10 + Math.cos(t * 0.8 + i * 1.3) * 0.015);
+        const tw = 0.22 + 0.38 * (0.5 + 0.5 * Math.sin(t * 2.4 + i * 1.7));
+        X.fillStyle = `rgba(${jewelCols[i % jewelCols.length]}, ${tw.toFixed(3)})`;
+        X.beginPath(); X.arc(jx, jy, 4.5 + (i % 3) * 2.5, 0, TAU); X.fill();
+      }
+      return;
+    }
+
+    if (key === 'souq_day') {
+      // 1. Drifting clouds in the bright exit arch behind the Roman Temple of Jupiter
+      X.save();
+      X.beginPath();
+      X.moveTo(px(0.422), py(0.62));
+      X.lineTo(px(0.422), py(0.35));
+      X.quadraticCurveTo(px(0.50), py(0.16), px(0.578), py(0.35));
+      X.lineTo(px(0.578), py(0.62));
+      X.closePath();
+      X.clip();
+      for (let i = 0; i < 2; i++) {
+        const u = frac(t * 0.016 + i * 0.52);
+        drawGouacheCloud(px(lerp(0.40, 0.60, u)), py(0.29 + i * 0.055), 0.42 + i * 0.14, 0.52);
+      }
+      X.restore();
+
+      // 2. Twinkling starry roof pinholes + drifting diagonal golden pinhole sunbeams!
+      X.save();
+      X.globalCompositeOperation = 'screen';
+      const pinholes = [
+        [0.42, 0.07], [0.48, 0.04], [0.55, 0.06], [0.61, 0.05], [0.66, 0.11], [0.52, 0.12], [0.58, 0.15],
+      ];
+      for (let i = 0; i < pinholes.length; i++) {
+        const [pu, pv] = pinholes[i];
+        const tw = 0.65 + 0.35 * Math.sin(t * 2.6 + i * 1.9);
+        const sway = Math.sin(t * 0.55 + i) * 14;
+        const bg = X.createLinearGradient(px(pu), py(pv), px(pu - 0.18), py(0.68));
+        bg.addColorStop(0, `rgba(255, 248, 214, ${(0.20 * tw).toFixed(3)})`);
+        bg.addColorStop(0.55, `rgba(255, 236, 178, ${(0.07 * tw).toFixed(3)})`);
+        bg.addColorStop(1, 'rgba(255, 236, 178, 0)');
+        X.fillStyle = bg;
+        X.beginPath();
+        X.moveTo(px(pu) - 6, py(pv));
+        X.lineTo(px(pu) + 8, py(pv));
+        X.lineTo(px(pu - 0.14) + sway, py(0.68));
+        X.lineTo(px(pu - 0.21) + sway, py(0.68));
+        X.closePath();
+        X.fill();
+        X.fillStyle = `rgba(255, 253, 238, ${(0.55 + 0.45 * tw).toFixed(3)})`;
+        X.beginPath(); X.arc(px(pu), py(pv), 2.4 + tw * 1.8, 0, TAU); X.fill();
+      }
+      X.restore();
+
+      // 3. Breeze-swaying painted Damascus hanging silks on left & right shopfronts!
+      warpImgWaveH(img, dw, dh, 0.044, 0.340, 0.160, 0.720, t, { strips: 22, amp: 6.5, freq: 4.2, speed: 2.3, phase: 0.4, anchor: 'top', padU: 0.010 });
+      warpImgWaveH(img, dw, dh, 0.840, 0.340, 0.956, 0.715, t, { strips: 22, amp: 6.5, freq: 4.2, speed: 2.1, phase: 2.1, anchor: 'top', padU: 0.010 });
+
+      // 4. Warm pulsing glow on the hanging bazaar lanterns along both sides
+      const dayLanterns = [
+        [0.173, 0.356, 68], [0.275, 0.425, 52], [0.345, 0.466, 40], [0.382, 0.495, 32],
+        [0.826, 0.356, 68], [0.723, 0.425, 52], [0.655, 0.466, 40], [0.618, 0.495, 32],
+      ];
+      dayLanterns.forEach(([lu, lv, lr], idx) => drawWarmGlow(px(lu), py(lv), lr, t, idx + 1, 0.30));
+      return;
+    }
+
+    if (key === 'souq_eve') {
+      // 1. Glowing Damascus Crescent Moon + Twinkling Night Stars + Delicate Shooting Star inside the arch!
+      X.save();
+      X.beginPath();
+      X.moveTo(px(0.398), py(0.64));
+      X.lineTo(px(0.398), py(0.36));
+      X.quadraticCurveTo(px(0.50), py(0.11), px(0.602), py(0.36));
+      X.lineTo(px(0.602), py(0.64));
+      X.closePath();
+      X.clip();
+      drawWarmGlow(px(0.495), py(0.282), 92, t, 1, 0.36, '255, 248, 214', '214, 200, 152');
+      const stars = [
+        [0.43, 0.26], [0.45, 0.31], [0.42, 0.35], [0.46, 0.23], [0.53, 0.24], [0.56, 0.28],
+        [0.57, 0.33], [0.54, 0.31], [0.44, 0.39], [0.58, 0.38], [0.48, 0.22], [0.52, 0.34],
+      ];
+      stars.forEach(([su, sv], i) => {
+        const tw = Math.pow(0.5 + 0.5 * Math.sin(t * (2.8 + (i % 4) * 0.7) + i * 2.1), 2);
+        const r = 1.6 + tw * 3.8;
+        drawStarFlair(px(su), py(sv), r, `rgba(255, 250, 224, ${(0.35 + 0.65 * tw).toFixed(3)})`);
+      });
+      // Occasional delicate shooting star gliding across the twilight Damascus sky
+      const shootPhase = frac(t * 0.14 + 0.35);
+      if (shootPhase < 0.16) {
+        const k = shootPhase / 0.16;
+        const sx = px(lerp(0.58, 0.42, k)), sy = py(lerp(0.23, 0.33, k));
+        const a = Math.sin(k * Math.PI) * 0.85;
+        const stg = X.createLinearGradient(sx, sy, sx + 75, sy - 42);
+        stg.addColorStop(0, `rgba(255, 252, 232, ${a.toFixed(3)})`);
+        stg.addColorStop(1, 'rgba(255, 252, 232, 0)');
+        X.strokeStyle = stg; X.lineWidth = 2.6; X.lineCap = 'round';
+        X.beginPath(); X.moveTo(sx, sy); X.lineTo(sx + 75, sy - 42); X.stroke();
+      }
+      X.restore();
+
+      // 2. Gently swaying evening silk drapes
+      warpImgWaveH(img, dw, dh, 0.0, 0.330, 0.115, 0.620, t, { strips: 18, amp: 5.2, freq: 3.8, speed: 1.9, anchor: 'top', padU: 0.008 });
+      warpImgWaveH(img, dw, dh, 0.888, 0.330, 1.0, 0.620, t, { strips: 18, amp: 5.2, freq: 3.8, speed: 2.0, phase: 1.5, anchor: 'top', padU: 0.008 });
+
+      // 3. Rich flickering Ottoman Wall Lanterns + warm pulsing cobblestone light pools!
+      const eveLanterns = [
+        [0.183, 0.402, 138, 0.64, 0.24, 0.72],
+        [0.280, 0.452, 98, 0.56, 0.31, 0.68],
+        [0.333, 0.478, 72, 0.48, 0.36, 0.66],
+        [0.818, 0.402, 138, 0.64, 0.76, 0.72],
+        [0.724, 0.452, 98, 0.56, 0.69, 0.68],
+        [0.670, 0.478, 72, 0.48, 0.64, 0.66],
+      ];
+      eveLanterns.forEach(([lu, lv, lr, st, pu, pv], i) => {
+        drawWarmGlow(px(lu), py(lv), lr, t, i * 1.7 + 1, st);
+        // Subtle warm cobblestone lantern reflection breathing on the bazaar floor
+        const flick = 0.8 + 0.2 * Math.sin(t * 4.1 + i * 2.3);
+        X.save();
+        X.globalCompositeOperation = 'screen';
+        const pg = X.createRadialGradient(px(pu), py(pv), 4, px(pu), py(pv), lr * 0.95);
+        pg.addColorStop(0, `rgba(255, 204, 112, ${(0.16 * flick).toFixed(3)})`);
+        pg.addColorStop(1, 'rgba(255, 186, 84, 0)');
+        X.fillStyle = pg;
+        X.beginPath(); X.ellipse(px(pu), py(pv), lr * 0.95, lr * 0.32, 0, 0, TAU); X.fill();
+        X.restore();
+      });
+
+      // 4. Drifting warm golden evening fireflies / lantern glow motes
+      for (let i = 0; i < 16; i++) {
+        const u = frac(t * (0.045 + (i % 4) * 0.012) + i * 0.17);
+        const fx = px(0.14 + hash(i * 4.7) * 0.72) + Math.sin(t * 2.1 + i * 2.4) * 26;
+        const fy = py(lerp(0.84, 0.26, u));
+        const glow = Math.sin(u * Math.PI) * (0.45 + 0.55 * Math.sin(t * 4.6 + i * 3.1));
+        if (glow > 0.08) drawWarmGlow(fx, fy, 16 + (i % 3) * 6, t, i, glow * 0.55);
+      }
+    }
+  }
+
+  // ---------- 2.5D Foreground Parallax Framing (Draws Softly in Extreme Frame Corners AFTER Characters!) ----------
+  function drawForegroundParallax(key, t, cam = {}) {
+    const pxOff = (cam.panX ?? 0) * 1.55;
+    const pyOff = (cam.panY ?? 0) * 1.40;
+    X.save();
+    X.translate(pxOff, pyOff);
+
+    if (key === 'airport') {
+      // Soft foreground swaying palm frond tips framing the extreme top-left & top-right corners
+      for (const side of [-1, 1]) {
+        const sway = Math.sin(t * 1.65 + (side > 0 ? 1.4 : 0)) * 0.045;
+        X.save();
+        X.translate(side < 0 ? -24 : W + 24, -12);
+        X.scale(side < 0 ? 1 : -1, 1);
+        X.rotate(sway);
+        X.globalAlpha = 0.62;
+        for (let f = 0; f < 4; f++) {
+          const ang = 0.22 + f * 0.24;
+          const len = 185 - f * 18;
+          X.save();
+          X.rotate(ang);
+          X.fillStyle = f % 2 === 0 ? '#2D5852' : '#3C6D63';
+          X.strokeStyle = 'rgba(59, 32, 48, 0.45)';
+          X.lineWidth = 2.2;
+          X.beginPath();
+          X.moveTo(0, 0);
+          X.quadraticCurveTo(len * 0.55, -24, len, 6);
+          X.quadraticCurveTo(len * 0.52, 16, 0, 0);
+          X.fill(); X.stroke();
+          X.restore();
+        }
+        X.restore();
+      }
+    } else if (key === 'azm_court') {
+      // Painterly overhanging bitter-orange branch swaying softly in the extreme top-right corner
+      const sway = Math.sin(t * 1.55) * 0.04;
+      X.save();
+      X.translate(W + 30, -18);
+      X.rotate(sway);
+      X.strokeStyle = '#5B3A2C';
+      X.lineWidth = 10;
+      X.lineCap = 'round';
+      X.beginPath(); X.moveTo(10, 10); X.quadraticCurveTo(-110, 62, -230, 96); X.stroke();
+      const leaves = [[-68, 42, -0.5], [-115, 56, 0.4], [-152, 74, -0.4], [-196, 86, 0.3], [-228, 96, -0.2], [-96, 82, 0.8]];
+      for (const [lx, ly, la] of leaves) {
+        X.save();
+        X.translate(lx, ly); X.rotate(la);
+        X.fillStyle = '#4B7843'; X.strokeStyle = 'rgba(59, 32, 48, 0.55)'; X.lineWidth = 2.2;
+        X.beginPath(); X.ellipse(0, 0, 34, 15, 0, 0, TAU); X.fill(); X.stroke();
+        X.restore();
+      }
+      // Two bright gouache bitter oranges + white blossoms hanging from the foreground branch
+      drawBitterOrange(-134, 86, 1.35);
+      drawBitterOrange(-198, 118, 1.12);
+      for (const [bx, by] of [[-82, 58], [-168, 66]]) {
+        X.fillStyle = '#FFFDF5'; X.strokeStyle = 'rgba(74, 42, 59, 0.4)'; X.lineWidth = 1.4;
+        for (let p = 0; p < 5; p++) {
+          const a = (p / 5) * TAU;
+          X.beginPath(); X.arc(bx + Math.cos(a) * 6, by + Math.sin(a) * 6, 4.5, 0, TAU); X.fill(); X.stroke();
+        }
+        X.fillStyle = '#E8B642'; X.beginPath(); X.arc(bx, by, 3.2, 0, TAU); X.fill();
+      }
+      X.restore();
+    } else if (key === 'souq_eve') {
+      // Two softly glowing pendulum-swaying foreground Ottoman brass lanterns in extreme upper corners!
+      for (const [lx, ph] of [[92, 0], [W - 92, 1.9]]) {
+        const swing = Math.sin(t * 1.45 + ph) * 0.075;
+        X.save();
+        X.translate(lx, -8);
+        X.rotate(swing);
+        X.strokeStyle = '#3B2030'; X.lineWidth = 3.2;
+        X.beginPath(); X.moveTo(0, 0); X.lineTo(0, 102); X.stroke();
+        // Warm glow halo around foreground brass lantern
+        drawWarmGlow(0, 144, 130, t, ph + 3, 0.44);
+        // Brass dome cap, glowing pierced body, and finial
+        X.fillStyle = '#4B2B3A'; X.strokeStyle = '#2B1422'; X.lineWidth = 2.4;
+        X.beginPath(); X.moveTo(-22, 114); X.quadraticCurveTo(0, 88, 22, 114); X.closePath(); X.fill(); X.stroke();
+        const lg = X.createRadialGradient(0, 140, 4, 0, 140, 28);
+        lg.addColorStop(0, '#FFF8D4'); lg.addColorStop(0.6, '#F4BE52'); lg.addColorStop(1, '#B86A28');
+        X.fillStyle = lg;
+        X.beginPath(); X.moveTo(-20, 114); X.lineTo(-14, 168); X.lineTo(14, 168); X.lineTo(20, 114); X.closePath(); X.fill(); X.stroke();
+        // Lattice ribs
+        X.strokeStyle = 'rgba(75, 43, 58, 0.65)'; X.lineWidth = 2;
+        X.beginPath(); X.moveTo(0, 114); X.lineTo(0, 168); X.moveTo(-17, 140); X.lineTo(17, 140); X.stroke();
+        X.fillStyle = '#4B2B3A';
+        X.beginPath(); X.moveTo(-14, 168); X.lineTo(0, 184); X.lineTo(14, 168); X.closePath(); X.fill();
+        X.restore();
+      }
+    } else if (key === 'souq_day') {
+      // Subtle sunlit silk banner corner silhouettes swaying gently at extreme top edges
+      for (const side of [-1, 1]) {
+        const sw = Math.sin(t * 2.0 + (side > 0 ? 1.6 : 0)) * 9;
+        X.save();
+        X.globalAlpha = 0.50;
+        X.fillStyle = side < 0 ? '#8B2E3C' : '#245A58';
+        X.strokeStyle = 'rgba(59, 32, 48, 0.5)';
+        X.lineWidth = 2.5;
+        X.beginPath();
+        if (side < 0) {
+          X.moveTo(-28, -20); X.lineTo(95, -20);
+          X.quadraticCurveTo(68 + sw, 115, 22 + sw * 1.4, 215);
+          X.lineTo(-28, 235);
+        } else {
+          X.moveTo(W + 28, -20); X.lineTo(W - 95, -20);
+          X.quadraticCurveTo(W - 68 + sw, 115, W - 22 + sw * 1.4, 215);
+          X.lineTo(W + 28, 235);
+        }
+        X.closePath(); X.fill(); X.stroke();
+        X.restore();
+      }
+    } else if (key === 'umayyad_in' || key === 'azm_qaa') {
+      // Soft shadowed architectural edge framing for rich 2.5D cathedral/palace depth
+      X.save();
+      const lgL = X.createLinearGradient(-30, 0, 88, 0);
+      lgL.addColorStop(0, 'rgba(42, 20, 32, 0.42)'); lgL.addColorStop(1, 'rgba(42, 20, 32, 0)');
+      X.fillStyle = lgL; X.fillRect(-40, -30, 128, H + 60);
+      const lgR = X.createLinearGradient(W + 30, 0, W - 88, 0);
+      lgR.addColorStop(0, 'rgba(42, 20, 32, 0.42)'); lgR.addColorStop(1, 'rgba(42, 20, 32, 0)');
+      X.fillStyle = lgR; X.fillRect(W - 88, -30, 128, H + 60);
+      X.restore();
+    }
+
+    X.restore();
+  }
+
+  // ---------- Painted Background Renderer (Ken Burns + Pixel-Locked Living Details!) ----------
   function drawBackdrop(img, opts = {}) {
     if (!img) {
       X.fillStyle = '#8C6278';
@@ -250,6 +945,9 @@
     X.save();
     X.translate(W / 2 + panX, H / 2 + panY);
     X.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    if (opts.liveKey && opts.t !== undefined) {
+      paintLivingBackdropDetails(opts.liveKey, img, dw, dh, opts.t);
+    }
     X.restore();
 
     if (opts.tint) {
@@ -267,14 +965,16 @@
     if (strength > 0) {
       X.save();
       if (!evening) {
+        const beamPulse = 0.86 + 0.14 * Math.sin(t * 0.85);
+        const beamShift = Math.sin(t * 0.48) * 26;
         const g = X.createLinearGradient(W, 0, W * 0.25, H);
-        g.addColorStop(0, `rgba(255, 245, 220, ${0.18 * strength})`);
-        g.addColorStop(0.55, `rgba(255, 236, 200, ${0.06 * strength})`);
+        g.addColorStop(0, `rgba(255, 245, 220, ${(0.18 * strength * beamPulse).toFixed(3)})`);
+        g.addColorStop(0.55, `rgba(255, 236, 200, ${(0.06 * strength * beamPulse).toFixed(3)})`);
         g.addColorStop(1, 'rgba(255, 236, 200, 0)');
         X.fillStyle = g;
         X.beginPath();
-        X.moveTo(W * 0.70, 0); X.lineTo(W, 0); X.lineTo(W, H * 0.65);
-        X.lineTo(W * 0.22, H); X.lineTo(W * 0.08, H); X.closePath();
+        X.moveTo(W * 0.70 + beamShift * 0.4, 0); X.lineTo(W, 0); X.lineTo(W, H * 0.65);
+        X.lineTo(W * 0.22 + beamShift, H); X.lineTo(W * 0.08 + beamShift, H); X.closePath();
         X.fill();
       }
       for (let i = 0; i < 24; i++) {
@@ -307,19 +1007,20 @@
     X.restore();
   }
 
-  // ---------- Animated Storybook Doves (Umayyad Courtyard) ----------
+  // ---------- Animated Storybook Doves (Umayyad Courtyard — Multi-Depth Wheeling Flock!) ----------
   function drawStoryDoves(t) {
-    for (let i = 0; i < 5; i++) {
-      const u = frac(t * (0.045 + i * 0.008) + i * 0.21);
-      const dx = lerp(W + 80, -80, u);
-      const dy = 135 + i * 44 + Math.sin(t * 2.4 + i * 1.8) * 22;
-      const flap = Math.sin(t * 9.5 + i * 2.1);
-      const sc = 0.65 + (i % 3) * 0.22;
+    for (let i = 0; i < 9; i++) {
+      const far = i >= 5;
+      const u = frac(t * (far ? 0.028 + (i - 5) * 0.005 : 0.048 + i * 0.007) + i * 0.17);
+      const dx = far ? lerp(-60, W + 60, u) : lerp(W + 80, -80, u);
+      const dy = (far ? 78 + (i - 5) * 34 : 132 + i * 42) + Math.sin(t * (far ? 1.8 : 2.5) + i * 1.8) * (far ? 14 : 24);
+      const flap = Math.sin(t * (far ? 11.5 : 9.4) + i * 2.1);
+      const sc = far ? (0.36 + (i % 2) * 0.14) : (0.68 + (i % 3) * 0.24);
       X.save();
       X.translate(dx, dy);
-      X.scale(sc, sc);
-      X.strokeStyle = 'rgba(74, 42, 59, 0.55)';
-      X.fillStyle = 'rgba(255, 252, 246, 0.92)';
+      X.scale(far ? -sc : sc, sc);
+      X.strokeStyle = far ? 'rgba(74, 42, 59, 0.36)' : 'rgba(74, 42, 59, 0.58)';
+      X.fillStyle = far ? 'rgba(255, 252, 246, 0.76)' : 'rgba(255, 252, 246, 0.94)';
       X.lineWidth = 2.2;
       X.beginPath();
       X.moveTo(-22, -6 * flap);
@@ -724,8 +1425,8 @@
   // SHOT 1 (0–10 s): Title Splash & Arrival at Damascus Airport
   // =========================================================================
   function shot01_arrival(t, lt, dur) {
-    const p = easeInOut(seg(lt, 0, dur));
-    drawBackdrop(IMG.airport, { zoom: lerp(1.01, 1.07, p), panY: lerp(0, -12, p) });
+    const cam = computeShotCam(t, lt, dur, { z0: 1.02, z1: 1.08, x0: -10, x1: 12, y0: 0, y1: -14, breath: 3.6, seed: 1 });
+    drawBackdrop(IMG.airport, { ...cam, liveKey: 'airport', t });
 
     const anchors = {};
     const walkIn = easeOut(seg(lt, 0.7, 4.0));
@@ -776,6 +1477,7 @@
     }
 
     renderStage(items, anchors);
+    drawForegroundParallax('airport', t, cam);
     storybookFinish(t, { beamStrength: 0.85 });
 
     storyTitleCard(seg(lt, 0.2, 0.9) * (1 - seg(lt, 3.0, 3.8)));
@@ -791,8 +1493,15 @@
   // SHOT 2 (10–28 s): The Airport Surprise — Meet Layalina, Mashi & Zaatar!
   // =========================================================================
   function shot02_airport_surprise(t, lt, dur) {
-    const p = easeInOut(seg(lt, 0, dur));
-    drawBackdrop(IMG.airport, { zoom: lerp(1.09, 1.15, p), panY: lerp(-24, -40, p) });
+    const cam = computeShotCam(t, lt, dur, {
+      z0: 1.09, z1: 1.15, x0: -12, x1: 16, y0: -24, y1: -40, breath: 4.0, seed: 2,
+      impulses: [
+        { at: 0.35, amp: 8, freq: 38, zoom: 0.014 },
+        { at: 12.5, amp: 7, freq: 44, zoom: 0.012 },
+        { at: 16.2, amp: 7, freq: 42, zoom: 0.012 },
+      ],
+    });
+    drawBackdrop(IMG.airport, { ...cam, liveKey: 'airport', t });
 
     const anchors = {};
     const popK = backOut(seg(lt, 0.2, 0.9));
@@ -877,7 +1586,10 @@
       custom: () => drawWelcomeSign(1742, 972 + riseY, 1.08 * clamp(popK), wob(t, 1.8) * 0.05),
     });
 
+    X.save(); X.translate(cam.shakeX, cam.shakeY);
     renderStage(items, anchors);
+    X.restore();
+    drawForegroundParallax('airport', t, cam);
     storybookFinish(t, { beamStrength: 0.72 });
 
     if (lt >= 0.35 && lt < 1.55) storyBurst('SURPRISE!', 1350, 610, 42, TERRACOTTA, lt - 0.35, -0.06);
@@ -897,8 +1609,8 @@
   // SHOT 3 (28–48 s): Umayyad Mosque Courtyard — Doves, Gold & 3,000 Years
   // =========================================================================
   function shot03_umayyad_courtyard(t, lt, dur) {
-    const p = easeInOut(seg(lt, 0, dur));
-    drawBackdrop(IMG.umayyad_court, { zoom: lerp(1.02, 1.09, p), panX: lerp(22, -26, p), panY: lerp(-8, -22, p) });
+    const cam = computeShotCam(t, lt, dur, { z0: 1.02, z1: 1.09, x0: 24, x1: -28, y0: -8, y1: -22, breath: 4.2, seed: 3 });
+    drawBackdrop(IMG.umayyad_court, { ...cam, liveKey: 'umayyad_court', t });
     drawStoryDoves(t);
 
     const anchors = {};
@@ -972,8 +1684,8 @@
   // SHOT 4 (48–64 s): Inside the Umayyad Mosque Prayer Hall
   // =========================================================================
   function shot04_umayyad_interior(t, lt, dur) {
-    const p = easeInOut(seg(lt, 0, dur));
-    drawBackdrop(IMG.umayyad_in, { zoom: lerp(1.02, 1.08, p), panY: lerp(4, -14, p) });
+    const cam = computeShotCam(t, lt, dur, { z0: 1.02, z1: 1.08, x0: -10, x1: 10, y0: 4, y1: -14, breath: 2.8, seed: 4 });
+    drawBackdrop(IMG.umayyad_in, { ...cam, liveKey: 'umayyad_in', t });
 
     const anchors = {};
     const items = [
@@ -1020,6 +1732,7 @@
     }
 
     renderStage(items, anchors);
+    drawForegroundParallax('umayyad_in', t, cam);
     storybookFinish(t, { beamStrength: 0.68, vignette: 0.30 });
     storyLocationBanner('Inside the Prayer Hall · حرم الجامع الأموي', 'Shrine of Prophet Yahya (John the Baptist)', seg(lt, 0.3, 1.0) * (1 - seg(lt, 4.4, 5.2)));
 
@@ -1035,11 +1748,14 @@
   // SHOT 5 (64–86 s): Al-Azm Palace Courtyard — Ablaq Stripes, Fountain & Orange!
   // =========================================================================
   function shot05_azm_courtyard(t, lt, dur) {
-    const p = easeInOut(seg(lt, 0, dur));
-    drawBackdrop(IMG.azm_court, { zoom: lerp(1.02, 1.08, p), panX: lerp(18, -28, p), panY: lerp(0, -14, p) });
+    const orangeDropT = 22.0;
+    const cam = computeShotCam(t, lt, dur, {
+      z0: 1.03, z1: 1.09, x0: 20, x1: -30, y0: 0, y1: -14, breath: 4.0, seed: 5,
+      impulses: [{ at: orangeDropT + 0.42, amp: 10, freq: 48, zoom: 0.015 }],
+    });
+    drawBackdrop(IMG.azm_court, { ...cam, liveKey: 'azm_court', t });
 
     const anchors = {};
-    const orangeDropT = 22.0;
     const orangeLanded = lt >= orangeDropT + 0.45;
 
     // All characters stand on the wide sunlit stone plaza to the right of the turquoise fountain (x > 640)!
@@ -1113,7 +1829,10 @@
       });
     }
 
+    X.save(); X.translate(cam.shakeX, cam.shakeY);
     renderStage(items, anchors);
+    X.restore();
+    drawForegroundParallax('azm_court', t, cam);
     storybookFinish(t, { beamStrength: 0.85 });
 
     if (lt >= orangeDropT + 0.42 && lt < orangeDropT + 1.5) {
@@ -1135,9 +1854,9 @@
   // SHOT 6 (86–102 s): Inside Al-Azm Palace Qa'a Reception Hall
   // =========================================================================
   function shot06_azm_qaa(t, lt, dur) {
-    const p = easeInOut(seg(lt, 0, dur));
     // Zoom >= 1.06 cleanly keeps the painted plate full-bleed edge-to-edge
-    drawBackdrop(IMG.azm_qaa, { zoom: lerp(1.06, 1.12, p), panY: lerp(6, -12, p) });
+    const cam = computeShotCam(t, lt, dur, { z0: 1.06, z1: 1.12, x0: -12, x1: 12, y0: 6, y1: -12, breath: 3.0, seed: 6 });
+    drawBackdrop(IMG.azm_qaa, { ...cam, liveKey: 'azm_qaa', t });
 
     const anchors = {};
     const items = [
@@ -1187,6 +1906,7 @@
     }
 
     renderStage(items, anchors);
+    drawForegroundParallax('azm_qaa', t, cam);
     storybookFinish(t, { beamStrength: 0.70, vignette: 0.28 });
     storyLocationBanner("Al-Azm Palace · Qa'a Reception Hall", 'Hand-Painted Ajami Woodwork & Indoor Marble Fountain', seg(lt, 0.3, 1.0) * (1 - seg(lt, 4.4, 5.2)));
 
@@ -1202,8 +1922,8 @@
   // SHOT 7 (102–126 s): Souq al-Hamidiyah — Starry Roof, Spices & Roman Columns!
   // =========================================================================
   function shot07_souq_afternoon(t, lt, dur) {
-    const p = easeInOut(seg(lt, 0, dur));
-    drawBackdrop(IMG.souq_day, { zoom: lerp(1.02, 1.09, p), panY: lerp(6, -14, p) });
+    const cam = computeShotCam(t, lt, dur, { z0: 1.02, z1: 1.09, x0: -14, x1: 14, y0: 6, y1: -14, breath: 3.8, seed: 7 });
+    drawBackdrop(IMG.souq_day, { ...cam, liveKey: 'souq_day', t });
 
     const anchors = {};
     const items = [
@@ -1254,6 +1974,7 @@
     }
 
     renderStage(items, anchors);
+    drawForegroundParallax('souq_day', t, cam);
     storybookFinish(t, { beamStrength: 0.92 });
     storyLocationBanner('Souq al-Hamidiyah · سوق الحميدية', 'Damascus Silk, Spices & Ancient Roman Temple of Jupiter', seg(lt, 0.3, 1.0) * (1 - seg(lt, 4.8, 5.6)));
 
@@ -1271,8 +1992,14 @@
   // SHOT 8 (126–146 s): Bakdash Booza — Stretchy Pistachio Ice Cream Party!
   // =========================================================================
   function shot08_bakdash_booza(t, lt, dur) {
-    const p = easeInOut(seg(lt, 0, dur));
-    drawBackdrop(IMG.souq_day, { zoom: lerp(1.13, 1.20, p), panX: lerp(24, -12, p), panY: lerp(-24, -38, p) });
+    const cam = computeShotCam(t, lt, dur, {
+      z0: 1.13, z1: 1.20, x0: 24, x1: -14, y0: -24, y1: -38, breath: 3.6, seed: 8,
+      impulses: [
+        { at: 4.4, amp: 9, freq: 46, zoom: 0.015 },
+        { at: 4.85, amp: 8, freq: 46, zoom: 0.013 },
+      ],
+    });
+    drawBackdrop(IMG.souq_day, { ...cam, liveKey: 'souq_day', t });
 
     const anchors = {};
     const stretchK = easeOut(seg(lt, 5.4, 8.6)) * (0.65 + 0.35 * Math.sin(t * 4));
@@ -1347,7 +2074,10 @@
       },
     });
 
+    X.save(); X.translate(cam.shakeX, cam.shakeY);
     renderStage(items, anchors);
+    X.restore();
+    drawForegroundParallax('souq_day', t, cam);
     storybookFinish(t, { beamStrength: 0.85 });
 
     if (lt >= 4.4 && lt < 5.6) storyBurst('THUMP! THUMP!', 950, 560, 38, TERRACOTTA, lt - 4.4, -0.05);
@@ -1367,8 +2097,8 @@
   // SHOT 9 (146–164 s): Evening Lantern Glow — One Big Family Under Damascus Stars
   // =========================================================================
   function shot09_evening_finale(t, lt, dur) {
-    const p = easeInOut(seg(lt, 0, dur));
-    drawBackdrop(IMG.souq_eve, { zoom: lerp(1.02, 1.08, p), panY: lerp(4, -14, p) });
+    const cam = computeShotCam(t, lt, dur, { z0: 1.03, z1: 1.09, x0: -12, x1: 12, y0: 4, y1: -14, breath: 3.4, seed: 9 });
+    drawBackdrop(IMG.souq_eve, { ...cam, liveKey: 'souq_eve', t });
 
     const anchors = {};
     const partyBounce = lt >= 19.2;
@@ -1436,6 +2166,7 @@
     });
 
     renderStage(items, anchors);
+    drawForegroundParallax('souq_eve', t, cam);
     storybookFinish(t, { evening: true, beamStrength: 0.9, vignette: 0.34 });
 
     showBubbles(t, anchors, {
@@ -1451,7 +2182,8 @@
   // SHOT 10 (164–170 s): Closing Card, Group Wave & Storybook Iris-Out
   // =========================================================================
   function shot10_closing(t, lt, dur) {
-    drawBackdrop(IMG.souq_eve, { zoom: lerp(1.08, 1.04, easeInOut(seg(lt, 0, dur))), panY: -12 });
+    const cam = computeShotCam(t, lt, dur, { z0: 1.08, z1: 1.04, x0: 8, x1: -6, y0: -12, y1: -10, breath: 2.8, seed: 10 });
+    drawBackdrop(IMG.souq_eve, { ...cam, liveKey: 'souq_eve', t });
 
     const anchors = {};
     const items = [
@@ -1498,6 +2230,7 @@
     items.push({ y: 1004, custom: () => drawBitterOrange(1284, 992 - 15.2 * 10.2, 1.32) });
 
     renderStage(items, anchors);
+    drawForegroundParallax('souq_eve', t, cam);
     storybookFinish(t, { evening: true, beamStrength: 0.88, vignette: 0.34 });
 
     storyTitleCard(seg(lt, 0.2, 0.9), 'Palm Pals Adventures in Syria', 'شكراً دمشق! · The End!');

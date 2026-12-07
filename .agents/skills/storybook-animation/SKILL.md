@@ -126,7 +126,28 @@ To make procedural Canvas 2D characters blend seamlessly into hand-painted gouac
 
 ---
 
-## 6. Visual Inspection & Full MP4 Build
+## 6. Subtle Living Background Animation, 2.5D Parallax & Camera Acting
+
+Painted plates (`art/bg_*.jpg`) should feel gently alive rather than completely frozen. Keep all background motion **100% deterministic (zero `Math.random`), lightweight (~10–15 ms/frame), and subordinate to character acting**:
+
+1. **Paint Living Details Inside the Backdrop Transform:**
+   - Execute location-specific effects inside `drawBackdrop()`'s `X.translate(W / 2 + panX, H / 2 + panY)` transform using normalized `0..1` plate coordinates (`-dw / 2 + u * dw`, `-dh / 2 + v * dh`). Every cloud, fountain jet, lantern glow, and sparkle stays pixel-locked to the painted set through any pan or zoom.
+   - Visually inspect every generated `bg_*.jpg` before placing coordinates so effects align accurately with windows, fountains, fixtures, and skylights.
+2. **Choose Subtle, High-Craft Environmental Motion:**
+   - **Skies & Windows:** Drifting gouache clouds, multi-depth bird flocks, twinkling night stars / occasional shooting star, or distant vehicles—clipped cleanly to window/arch openings, with thin window mullions re-stroked softly on top so exterior motion sits *outside* the glass.
+   - **Water & Fountains:** Expanding concentric ripples, bubbling central plumes, delicate parabolic water arcs/droplets, and gentle elliptical water-surface shimmer (`warpImgWaveH` with `anchor: 'water'`).
+   - **Light & Atmosphere:** Multi-frequency flickering lantern/chandelier halos (`globalCompositeOperation = 'screen'`), breathing diagonal sunbeams or roof pinhole shafts, warm floor reflection pools, passing cloud shadows on courtyards, and drifting fireflies or falling blossom petals/leaves.
+   - **Breeze Strip-Warping Guardrail:** Limit pixel strip-warping (`warpImgWaveH`) to **organic, softly textured surfaces** (water pools, hanging curtains anchored cleanly at the top rod, distant foliage crowns anchored at the trunk). **Do NOT strip-warp sharp hero emblems, flags, or crisp graphic silhouettes**—slice distortion breaks clean painted linework; keep flags and hero graphics crisp and static from the painted plate.
+3. **2.5D Foreground Parallax Framing:**
+   - After rendering characters, optionally paint soft foreground framing motifs (swaying corner leaves, overhanging branches, pendulum-swinging lanterns, silk corners, or shadowed arch edges) moving at `1.4×–1.6×` the backdrop pan speed.
+   - Keep foreground parallax strictly tucked into the **extreme frame corners/edges** so it adds depth without ever covering faces, props, or speech bubbles.
+4. **Motivated Camera Acting:**
+   - Add gentle organic camera breathing (`±2.5–4 px` slow sinusoidal float) on top of smooth `easeInOut` pans/zooms.
+   - On comic impacts or energetic beats (`bonk`, `PLOP!`, `BEEP-BEEP!`, `THUMP!`), trigger brief damped micro-shakes/zoom punches (`computeShotCam`) and apply `(shakeX, shakeY)` identically to **both** the backdrop and the character stage so character feet stay planted.
+
+---
+
+## 7. Visual Inspection & Full MP4 Build
 
 1. **Render a multi-shot contact sheet first** covering every shot and key comedic/UI beat:
    ```sh
@@ -136,9 +157,9 @@ To make procedural Canvas 2D characters blend seamlessly into hand-painted gouac
    ```
 2. **Inspect the contact sheet visually** and fix any issues before encoding video:
    - No character standing "on top of" furniture/drawers in close-ups (peek cleanly over the bottom-left/bottom-right frame rim at close-up scale instead).
-   - Zero overlap between starburst SFX badges, character heads, speech bubbles, and key props (coins, lamps, text).
+   - Zero overlap between starburst SFX badges, character heads, speech bubbles, foreground parallax elements, and key props (coins, lamps, text).
    - No clipped words inside speech bubbles; bubble tails point clearly toward the active speaker.
-   - Character lighting, proportions, and hair silhouettes harmonize naturally with the painted plates.
+   - Character lighting, proportions, and hair silhouettes harmonize naturally with the painted plates, and living-backdrop effects (clouds, jets, glows, warps) align cleanly with zero hard rectangular seams or distorted hero motifs.
 3. **Build the full 1080p 24fps MP4 with synthesized soundtrack:**
    ```sh
    node render.mjs --scene=<scene_id> --build
@@ -148,9 +169,10 @@ To make procedural Canvas 2D characters blend seamlessly into hand-painted gouac
 
 ---
 
-## 7. Reference Files in This Repository
+## 8. Reference Files in This Repository
 
 - `engine/timeline.js`: `requireScene(id)` automatically awaits `SCENES[id]?.ready`.
+- `scenes/sami_shorts/scene78_palm_pals_syria_storybook/scene.js`: **Canonical Living-Backdrop Hybrid Storybook Edition** (7 painted plates with pixel-locked environmental animation, animated fountains, flickering chandeliers/lanterns, pinhole sunbeams, 2.5D foreground corner parallax, and beat-motivated camera acting).
 - `scenes/sami_shorts/scene78_moth_mystery_hybrid/scene.js`: **Canonical Hybrid Storybook Edition** (painted plates + painted hero props + upgraded gouache-shaded procedural character rigs & critters).
 - `scenes/sami_shorts/scene78_moth_mystery_storybook/scene.js`: **Canonical Painted Cutout Mode** (painted plates + 15 transparent cutout sprites).
 - `scenes/sami_shorts/scene78_moth_mystery_procedural/scene.js`: **Canonical Pure Procedural Mode** (100% pure Canvas 2D, zero external images).
