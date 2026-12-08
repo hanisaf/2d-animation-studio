@@ -6,6 +6,7 @@ series({
   scenes: [
     'scene77_palm_pals_adventure',
     'scene77_palm_pals_adventure_storybook',
+    'scene77_palm_pals_adventure_clay',
     'scene78_palm_pals_syria',
     'scene78_palm_pals_syria_storybook',
     'scene78_palm_pals_syria_clay',
