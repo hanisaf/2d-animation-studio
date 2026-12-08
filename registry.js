@@ -18,7 +18,7 @@ const REGISTRY = {
     // Professor Safadi Studio
     'early_episodes', 'soccer_showdown', 'halloween', 'book_fair', 'talent_show', 'lectures', 'python_lectures', 'cleaning_up', 'screen_time', 'the_trolls', 'pokemon',
     // Sami's studio
-    'dr_sami_lessons', 'sami_shorts',
+    'dr_sami_lessons', 'sami_shorts', 'palm_pals',
     'birthday',
     'fall_festival',
   ],

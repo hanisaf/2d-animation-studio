@@ -172,7 +172,7 @@ Painted plates (`art/bg_*.jpg`) should feel gently alive rather than completely 
 ## 8. Reference Files in This Repository
 
 - `engine/timeline.js`: `requireScene(id)` automatically awaits `SCENES[id]?.ready`.
-- `scenes/sami_shorts/scene78_palm_pals_syria_storybook/scene.js`: **Canonical Living-Backdrop Hybrid Storybook Edition** (7 painted plates with pixel-locked environmental animation, animated fountains, flickering chandeliers/lanterns, pinhole sunbeams, 2.5D foreground corner parallax, and beat-motivated camera acting).
+- `scenes/palm_pals/scene78_palm_pals_syria_storybook/scene.js`: **Canonical Living-Backdrop Hybrid Storybook Edition** (7 painted plates with pixel-locked environmental animation, animated fountains, flickering chandeliers/lanterns, pinhole sunbeams, 2.5D foreground corner parallax, and beat-motivated camera acting).
 - `scenes/sami_shorts/scene78_moth_mystery_hybrid/scene.js`: **Canonical Hybrid Storybook Edition** (painted plates + painted hero props + upgraded gouache-shaded procedural character rigs & critters).
 - `scenes/sami_shorts/scene78_moth_mystery_storybook/scene.js`: **Canonical Painted Cutout Mode** (painted plates + 15 transparent cutout sprites).
 - `scenes/sami_shorts/scene78_moth_mystery_procedural/scene.js`: **Canonical Pure Procedural Mode** (100% pure Canvas 2D, zero external images).

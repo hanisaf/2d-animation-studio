@@ -1,10 +1,10 @@
-// scenes/sami_shorts/scene77_palm_pals_adventure_storybook/scene.js
+// scenes/palm_pals/scene77_palm_pals_adventure_storybook/scene.js
 // "Palm Pals: The Adventure (Storybook Edition)" — 180-second (3:00) Hybrid Storybook Animation!
 // Combines 6 hand-painted gouache & colored-pencil 16:9 background plates with
 // painterly-shaded articulated procedural Palm Pals rigs, warm parchment speech bubbles,
 // cold-press watercolor paper grain, sunlit dust-mote shafts, and full 12-shot choreography.
 (() => {
-  const BASE = 'scenes/sami_shorts/scene77_palm_pals_adventure_storybook/art';
+  const BASE = `${ASSETS.scene.scene77_palm_pals_adventure_storybook?.dir || 'scenes/palm_pals/scene77_palm_pals_adventure_storybook'}/art`;
   const INK = '#4A2A3B';
   const WARM_PLUM = '#6E3C54';
   const DEEP_PLUM = '#3B2030';

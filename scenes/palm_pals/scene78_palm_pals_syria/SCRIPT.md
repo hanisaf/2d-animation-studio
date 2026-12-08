@@ -1,7 +1,7 @@
 # Palm Pals Adventures in Syria — Plot & Full Script
 
 > **Runtime:** 170 seconds (2:50) · **Format:** 1920 × 1080 · 24 fps · 108 BPM  
-> **Series:** Sami's Shorts (`scene78_palm_pals_syria`)  
+> **Series:** Palm Pals (`scene78_palm_pals_syria`)  
 > **Locations:** Damascus International Airport (`damascus_airport`), The Umayyad Mosque (`umayyad_mosque`), Al-Azm Palace (`al_azm_palace`), Souq al-Hamidiyah (`souq_al_hamidiyah`)
 
 ---

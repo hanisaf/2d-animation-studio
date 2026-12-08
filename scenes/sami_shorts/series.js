@@ -2,7 +2,7 @@
 series({
   title: 'Sami\'s Shorts',
   category: 'Sami\'s studio',
-  logline: 'A University of Minnesota visit, Meadow Ridge Elementary, Jenna\'s division lesson, clinic satire, a giraffe dance, ice-skating, and Palm Pals Adventures.',
+  logline: 'A University of Minnesota visit, Meadow Ridge Elementary, Jenna\'s division lesson, clinic satire, a giraffe dance, and ice-skating.',
   scenes: [
     'scene12_umn',
     'meadow-ridge-elementary-school',
@@ -10,11 +10,5 @@ series({
     'scene39_employment_etiquette',
     'scene43_giraffe_groove',
     'scene76_day_on_ice',
-    'scene77_palm_pals_adventure',
-    'scene77_palm_pals_adventure_storybook',
-    'scene78_palm_pals_syria',
-    'scene78_palm_pals_syria_storybook',
-    'scene78_palm_pals_syria_clay',
-    'scene79_palm_pals_visiting_syria',
   ],
 });

@@ -1,11 +1,11 @@
-// scenes/sami_shorts/scene78_palm_pals_syria_storybook/scene.js
+// scenes/palm_pals/scene78_palm_pals_syria_storybook/scene.js
 // "Palm Pals Adventures in Syria (Storybook Edition)" — 214-second (3:34) Hybrid Storybook Animation with character TTS voices!
 // Combines 7 hand-painted dry-brush gouache & colored-pencil 16:9 background plates with
 // painterly gouache-shaded articulated procedural rigs (Jenna with headscarf at the Umayyad Mosque,
 // Danny, all 5 Palm Pals, and all 3 Arabic Palm Pals), warm parchment serif speech bubbles,
 // starburst SFX, sunlit dust motes, animated doves, and unified cold-press watercolor paper grain.
 (() => {
-  const BASE = 'scenes/sami_shorts/scene78_palm_pals_syria_storybook/art';
+  const BASE = `${ASSETS.scene.scene78_palm_pals_syria_storybook?.dir || 'scenes/palm_pals/scene78_palm_pals_syria_storybook'}/art`;
   const INK = '#4A2A3B';
   const DEEP_PLUM = '#3B2030';
   const OCHRE = '#D49A42';

@@ -1,4 +1,4 @@
-// scenes/sami_shorts/scene78_palm_pals_syria_clay/scene.js
+// scenes/palm_pals/scene78_palm_pals_syria_clay/scene.js
 // "Palm Pals Adventures in Syria (Claymation Edition)" — Full 214-second (3:34) 10-shot Hybrid 2.5D Claymation Short!
 // Pairs nine macro-photographed plasticine miniature diorama plates across Damascus with:
 //   - Fluid 24 fps procedural JS character rigs rendered as tactile 2.5D clay figurines via clayify()
@@ -13,7 +13,7 @@
 //     stretchy Bakdash pistachio booza cones), beveled plasticine speech plaques, clay SFX medallions & Arabic footer.
 (() => {
   const SCENE_ID = 'scene78_palm_pals_syria_clay';
-  const BASE = `scenes/sami_shorts/${SCENE_ID}/art`;
+  const BASE = `${ASSETS.scene[SCENE_ID]?.dir || `scenes/palm_pals/${SCENE_ID}`}/art`;
   const CLAY_UMBER = '#3A212C';
   const DAMASCUS_TEAL = '#1E5D59';
   const TERRACOTTA = '#B84B39';

@@ -1,6 +1,6 @@
 # Palm Pals Visiting Syria (Storybook Edition)
 
-> **46 seconds · 1920 × 1080 · 24 fps · Hybrid Storybook Mode · Series: Sami's Shorts**  
+> **46 seconds · 1920 × 1080 · 24 fps · Hybrid Storybook Mode · Series: Palm Pals**  
 > Opening chapter of the hand-drawn comic *Palm Pals Visiting Syria*: Eve Earth, Bertie Red Bus, Zelie Pink Lemonade, Kringle Cookie, and Crumble Cookie arrive at Damascus International Airport, step outside into the Syrian sunshine, and set off for Great-Grandpa and Great-Grandma's house after a hilarious hotel mix-up.
 
 ## Cast

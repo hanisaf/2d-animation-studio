@@ -1,4 +1,4 @@
-// scenes/sami_shorts/scene77_palm_pals_adventure/scene.js
+// scenes/palm_pals/scene77_palm_pals_adventure/scene.js
 // "Palm Pals: The Adventure" — 180-second (3:00) animated cartoon adapting Jenna Safadi's comic book.
 // Pure function of time t: 12 cinematic shots, 3D perspective sets, expressive Palm Pals rigs with
 // animated hands & feet, M1–M5 lighting/bloom/trails/speech bubbles, and syllable-synced lipFlap.

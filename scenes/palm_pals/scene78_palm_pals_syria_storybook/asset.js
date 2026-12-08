@@ -1,4 +1,4 @@
-// scenes/sami_shorts/scene78_palm_pals_syria/asset.js
+// scenes/palm_pals/scene78_palm_pals_syria_storybook/asset.js
 (() => {
   const V_JENNA = { style: 'melodic', baseHz: 332, brightness: 1.20, level: .14, pan: -.18 };
   const V_DANNY = { style: 'sporty', baseHz: 288, brightness: 1.12, level: .14, pan: .18 };
@@ -12,13 +12,13 @@
   const V_ZAATAR = { style: 'bouncy', baseHz: 342, brightness: 1.14, level: .13, pan: .12 };
 
   asset({
-    title: 'Palm Pals Adventures in Syria',
-    logline: 'Jenna, Danny, and the Palm Pals travel to Damascus, meet Arabic Palm Pals Layalina, Mashi, and Zaatar at the airport, and tour the Umayyad Mosque, Al-Azm Palace, and Souq al-Hamidiyah.',
+    title: 'Palm Pals Adventures in Syria (Storybook Edition)',
+    logline: 'Hand-painted gouache & colored-pencil storybook edition of Jenna, Danny, the Palm Pals, and Arabic Palm Pals exploring Damascus International Airport, the Umayyad Mosque, Al-Azm Palace, and Souq al-Hamidiyah.',
     files: ['voice.js', 'scene.js'],
     docs: 'README.md',
     cast: ['jenna', 'danny', 'palm_pals', 'arabic_palm_pals'],
-    locations: ['damascus_airport', 'umayyad_mosque', 'al_azm_palace', 'souq_al_hamidiyah'],
-    tts: {                                         // scripts/tts_gemini.mjs scene78_palm_pals_syria
+    locations: [],
+    tts: {                                         // scripts/tts_gemini.mjs scene78_palm_pals_syria_storybook
       model: 'gemini-3.1-flash-tts-preview',
       level: .62,
       duck: .34,
@@ -42,22 +42,22 @@
       },
     },
     music: {
-      prompt: 'Joyful, sun-drenched storybook travel score blending light oud-inspired plucks, playful pizzicato, sparkling marimba, and warm orchestral swells: upbeat takeoff energy at Damascus Airport, bright surprise fanfare for meeting the Arabic Palm Pals, serene wondrous chimes at the Umayyad Mosque, cheerful rhythmic bounce at Al-Azm Palace, bustling festive bazaar groove in Souq al-Hamidiyah, and a heartwarming golden evening finale.',
+      prompt: 'Warm hand-painted children’s storybook travel score: acoustic oud-inspired plucks, cozy music-box bells, playful pizzicato, sparkling harp chimes, and a heartwarming golden evening finale.',
       bpm: 108,
       tonic: 62,
       motif: [0, 2, 4, 5, 7, 5, 4, 2],
       chords: [0, 3, 4, 0, 5, 3, 4, 0],
       sections: [
-        { at: 0, energy: .55 },     // Airport arrival & title
-        { at: 12.5, energy: .64 },  // Meeting the Arabic Palm Pals!
-        { at: 33.5, energy: .46 },  // Umayyad Mosque courtyard wonder
-        { at: 59.5, energy: .26 },  // Prayer Hall peaceful reverie
-        { at: 80.0, energy: .56 },  // Al-Azm Palace courtyard fun
-        { at: 108.0, energy: .38 }, // Al-Azm Qa'a interior art
-        { at: 128.5, energy: .68 }, // Souq al-Hamidiyah bustle
-        { at: 161.5, energy: .74 }, // Bakdash booza celebration!
-        { at: 184.5, energy: .52 }, // Evening lanterns & friendship finale
-        { at: 208.0, energy: .34 }, // Closing card & iris out
+        { at: 0, energy: .55 },
+        { at: 12.5, energy: .64 },
+        { at: 33.5, energy: .46 },
+        { at: 59.5, energy: .26 },
+        { at: 80.0, energy: .56 },
+        { at: 108.0, energy: .38 },
+        { at: 128.5, energy: .68 },
+        { at: 161.5, energy: .74 },
+        { at: 184.5, energy: .52 },
+        { at: 208.0, energy: .34 },
       ],
       cues: [
         { at: 0.4, type: 'harp' },

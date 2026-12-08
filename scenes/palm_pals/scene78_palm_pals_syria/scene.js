@@ -1,4 +1,4 @@
-// scenes/sami_shorts/scene78_palm_pals_syria/scene.js
+// scenes/palm_pals/scene78_palm_pals_syria/scene.js
 // "Palm Pals Adventures in Syria" — 214-second (3:34) animated adventure with character TTS voices.
 // Jenna, Danny, and the five Palm Pals fly to Damascus International Airport, meet the Arabic Palm Pals
 // (Layalina, Mashi, and Zaatar), and tour the Umayyad Mosque, Al-Azm Palace, and Souq al-Hamidiyah.
@@ -296,8 +296,7 @@
       return a;
     };
     st.add(z, () => {
-      if (useM3) castShadow(drawFn, sx, sy, { reflect: opts.reflect });
-      else drawFn();
+      castShadow(drawFn, sx, sy, { reflect: opts.reflect });
     });
   }
 
@@ -1181,7 +1180,7 @@
 
   scene({
     fx: { lighting: true, shadows: true },
-    intro: { style: 'classic', showTitle: true, title: 'Palm Pals Adventures in Syria', subtitle: "Sami's Shorts", dur: 12 },
+    intro: { style: 'classic', showTitle: true, title: 'Palm Pals Adventures in Syria', subtitle: 'Palm Pals', dur: 12 },
     duration: 214,
     fps: 24,
     bpm: 108,

@@ -1,4 +1,4 @@
-// scenes/sami_shorts/scene77_palm_pals_adventure/asset.js
+// scenes/palm_pals/scene77_palm_pals_adventure/asset.js
 (() => {
   const V_EVE = { style: 'bouncy', baseHz: 375, brightness: 1.15, level: .13, pan: -.14 };
   const V_ZELIE = { style: 'melodic', baseHz: 468, brightness: 1.28, level: .13, pan: .14 };

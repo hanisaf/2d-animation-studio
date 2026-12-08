@@ -234,6 +234,20 @@ A University of Minnesota visit, Meadow Ridge Elementary, Jenna's division lesso
 | 38 | [Jenna Teaches Danny Division](scenes/sami_shorts/scene38_jenna_division/README.md) | 235 s | At Meadow Ridge Elementary, Jenna teaches Danny division with toy cars and a whiteboard candy example. Danny solves fourteen divided by two, earns cars and candies, and meets Jenna's toy giraffe Fafy |
 | 39 | [The Etiquette of Employment](scenes/sami_shorts/scene39_employment_etiquette/README.md) | 42 s | Workplace satire: Sami asks to transfer clinics. Dr. P's ominous warning becomes a drone delivering one massive etiquette textbook by parachute. |
 | 43 | [Giraffe Groove](scenes/sami_shorts/scene43_giraffe_groove/README.md) | 18 s | Jenna dances with a towering, friendly giraffe while keeping her little plush giraffe tucked safely in her hand |
+| 76 | [A Day on the Ice](scenes/sami_shorts/scene76_day_on_ice/README.md) | 69 s | Dr. Sami takes Jenna ice-skating from living-room invitation to a father-and-daughter finale on the rink |
+
+### Palm Pals
+
+Palm Pals animated adventures starring Eve Earth, Zelie Pink Lemonade, Bertie Red Bus, Kringle & Crumble Cookie, and the Arabic Palm Pals across classic, storybook, and claymation editions. ([`scenes/palm_pals/`](scenes/palm_pals/series.js))
+
+| # | Scene | Length | Logline |
+|---|---|---|---|
+| 77 | [Palm Pals: The Adventure](scenes/palm_pals/scene77_palm_pals_adventure/README.md) | 180 s | Eve Earth and Zelie Pink Lemonade go from pancake-loving rivals to portal-hopping best friends in an animated adaptation of Jenna Safadi's comic |
+| 77 | [Palm Pals: The Adventure (Storybook Edition)](scenes/palm_pals/scene77_palm_pals_adventure_storybook/README.md) | 180 s | Hand-painted gouache & colored-pencil storybook edition of *Palm Pals: The Adventure* |
+| 78 | [Palm Pals Adventures in Syria](scenes/palm_pals/scene78_palm_pals_syria/README.md) | 214 s | Jenna, Danny, and the Palm Pals travel to Damascus, meet Arabic Palm Pals Layalina, Mashi, and Zaatar at the airport, and tour the Umayyad Mosque, Al-Azm Palace, and Souq al-Hamidiyah |
+| 78 | [Palm Pals Adventures in Syria (Storybook Edition)](scenes/palm_pals/scene78_palm_pals_syria_storybook/README.md) | 214 s | Hand-painted gouache & colored-pencil storybook edition of *Palm Pals Adventures in Syria* |
+| 78 | [Palm Pals Adventures in Syria (Claymation Edition)](scenes/palm_pals/scene78_palm_pals_syria_clay/README.md) | 214 s | Full Hybrid 2.5D claymation edition of *Palm Pals Adventures in Syria* across miniature plasticine diorama sets |
+| 79 | [Palm Pals Visiting Syria (Storybook Edition)](scenes/palm_pals/scene79_palm_pals_visiting_syria/README.md) | 46 s | Eve Earth, Bertie Red Bus, Zelie, Kringle, and Crumble exit Damascus International Airport—only for Bertie to remind an overexcited Eve that they are staying at Great-Grandpa and Great-Grandma's |
 
 ## Where the story is heading
 

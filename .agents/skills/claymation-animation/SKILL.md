@@ -103,4 +103,4 @@ Every animated JS background object (vehicles, clouds, climbing planes, carousel
 
 - `docs/design/0.3.0_CLAYMATION_STYLE_PLAN.md`: Full Hybrid 2.5D Claymation technical architecture & design specification.
 - `engine/core.js`: `withClayStyle()`, `clayify()`, `clayObject()`, `withPlateOccluders()`, `fxEnabled('clay')`.
-- `scenes/sami_shorts/scene78_palm_pals_syria_clay/scene.js`: **Canonical Hybrid 2.5D Claymation Pilot** (2 clay diorama plates, 10 fluid clay-shaded JS characters, occluded tarmac clay luggage tug, climbing clay airliner with clay contrail beads, rolling carousel bag, near-DoF clay palm parallax, and beveled clay speech plaques).
+- `scenes/palm_pals/scene78_palm_pals_syria_clay/scene.js`: **Canonical Hybrid 2.5D Claymation Pilot** (2 clay diorama plates, 10 fluid clay-shaded JS characters, occluded tarmac clay luggage tug, climbing clay airliner with clay contrail beads, rolling carousel bag, near-DoF clay palm parallax, and beveled clay speech plaques).

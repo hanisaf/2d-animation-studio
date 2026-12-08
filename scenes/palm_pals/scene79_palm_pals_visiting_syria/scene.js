@@ -1,11 +1,11 @@
-// scenes/sami_shorts/scene79_palm_pals_visiting_syria/scene.js
+// scenes/palm_pals/scene79_palm_pals_visiting_syria/scene.js
 // "Palm Pals Visiting Syria (Storybook Edition)" — 46-second Hybrid Storybook Animation.
 // Adapts the opening 7 hand-drawn comic panels: Eve Earth, Bertie Red Bus, Zelie Pink Lemonade,
 // Kringle Cookie (pushing a stacked luggage cart), and Crumble Cookie (carrying two bags)
 // arrive at Damascus International Airport, exit into the Syrian sunshine, hit a hilarious
 // hotel mix-up, and head down an Old Damascus lane toward Great-Grandpa & Great-Grandma's house.
 (() => {
-  const BASE = 'scenes/sami_shorts/scene79_palm_pals_visiting_syria/art';
+  const BASE = `${ASSETS.scene.scene79_palm_pals_visiting_syria?.dir || 'scenes/palm_pals/scene79_palm_pals_visiting_syria'}/art`;
   const INK = '#4A2A3B';
   const OCHRE = '#D49A42';
   const TERRACOTTA = '#B94A3C';

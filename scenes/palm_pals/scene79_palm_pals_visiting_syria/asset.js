@@ -1,4 +1,4 @@
-// scenes/sami_shorts/scene79_palm_pals_visiting_syria/asset.js
+// scenes/palm_pals/scene79_palm_pals_visiting_syria/asset.js
 (() => {
   const V_EVE = { style: 'bouncy', baseHz: 378, brightness: 1.16, level: .12, pan: .12 };
   const V_BERTIE = { style: 'measured', baseHz: 264, brightness: 1.04, level: .13, pan: -.14 };

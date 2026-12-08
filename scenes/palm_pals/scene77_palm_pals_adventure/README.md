@@ -1,6 +1,6 @@
 # Palm Pals Adventures: The Adventure
 
-> **180 seconds (3:00) · 1920 × 1080 · 24 fps · Series: Sami's Shorts (Sami's studio)**  
+> **180 seconds (3:00) · 1920 × 1080 · 24 fps · Series: Palm Pals (Sami's studio)**  
 > Animated adaptation of Jenna Safadi's 8-page comic book [The Adventure](../../../comics/palm_pals_adventures/the_adventure/README.md) (*Palm Pals Adventures #1*).
 
 ## Synopsis
