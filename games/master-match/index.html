@@ -37,6 +37,35 @@
             <h2 id="setup-title">MASTER MATCH</h2>
           </div>
 
+          <div class="setup-layout">
+            <div class="setup-matchup">
+              <div class="portrait-card">
+                <div class="portrait-aura"></div>
+                <img id="player-preview" alt="">
+                <span class="portrait-role">YOU</span>
+                <h3 id="player-name">Dr. Sami</h3>
+                <p id="player-tagline">Prescribes logical deduction</p>
+              </div>
+              <div class="vs-badge" id="vs-badge" aria-hidden="true">VS</div>
+              <div class="portrait-card rival-card" id="rival-preview-card">
+                <div class="portrait-aura rival-aura"></div>
+                <img id="rival-preview" alt="">
+                <span class="portrait-role rival-role">RIVAL</span>
+                <h3 id="rival-name">Professor Safadi</h3>
+                <p id="rival-tagline">Calculates every permutation</p>
+              </div>
+            </div>
+
+            <div class="setup-rosters">
+              <div class="roster-roles" id="roster-roles" role="group" aria-label="Character selection">
+                <button type="button" class="seg-btn" id="choose-player" aria-controls="player-grid" aria-pressed="true">Choose Player</button>
+                <button type="button" class="seg-btn" id="choose-rival" aria-controls="rival-grid" aria-pressed="false">Choose Rival</button>
+              </div>
+              <div id="player-grid" class="hero-grid" role="group" aria-label="Player characters"></div>
+              <div id="rival-grid" class="hero-grid rival-grid" role="group" aria-label="Rival characters" hidden></div>
+            </div>
+          </div>
+
           <div class="setup-options">
             <div class="option-group" role="group" aria-label="Game mode">
               <span class="option-label">MODE</span>
@@ -61,43 +90,16 @@
             </div>
           </div>
 
-          <div class="setup-layout">
-            <div class="setup-matchup">
-              <div class="portrait-card">
-                <div class="portrait-aura"></div>
-                <img id="player-preview" alt="">
-                <span class="portrait-role">YOU</span>
-                <h3 id="player-name">Dr. Sami</h3>
-                <p id="player-tagline">Prescribes logical deduction</p>
-              </div>
-              <div class="vs-badge" id="vs-badge" aria-hidden="true">VS</div>
-              <div class="portrait-card rival-card" id="rival-preview-card">
-                <div class="portrait-aura rival-aura"></div>
-                <img id="rival-preview" alt="">
-                <span class="portrait-role rival-role">RIVAL</span>
-                <h3 id="rival-name">Professor Safadi</h3>
-                <p id="rival-tagline">Calculates every permutation</p>
-              </div>
-            </div>
-
-            <div class="setup-rosters">
-              <div class="roster-block">
-                <span class="option-label">CHOOSE YOUR HERO</span>
-                <div id="player-grid" class="hero-grid" role="group" aria-label="Choose your hero"></div>
-              </div>
-              <div class="roster-block" id="rival-roster-block">
-                <span class="option-label">CHOOSE YOUR RIVAL</span>
-                <div id="rival-grid" class="hero-grid rival-grid" role="group" aria-label="Choose your rival"></div>
-              </div>
-              <button type="button" id="start-match">Start Match ↗</button>
-            </div>
+          <div class="setup-actions">
+            <button type="button" id="open-practice" class="btn-secondary" aria-haspopup="dialog">Practice a Guess</button>
+            <button type="button" id="start-match">Start Match ↗</button>
           </div>
 
           <p class="setup-help">1–5 PLACE PEG · ← → MOVE SLOT · BACKSPACE CLEAR · ENTER MATCH · TAP OR DRAG PEGS</p>
         </section>
 
         <canvas id="game" width="1920" height="1080" tabindex="0" hidden
-          aria-label="Master Match board. Press keys 1 to 5 to place colored pegs, Backspace to clear, Enter to submit your guess, P to pause."></canvas>
+          aria-label="Master Match board. Tap a slot or use the arrow keys to select it. Press keys 1 to 5 to place a peg, Backspace to clear, Enter to submit, or P to pause."></canvas>
 
         <div class="overlay" id="overlay" hidden>
           <div class="overlay-card">
@@ -115,11 +117,11 @@
 
       <div class="touch-dock" id="touch-dock" hidden aria-label="Peg controls">
         <div class="peg-palette" role="group" aria-label="5 peg colors">
-          <button type="button" class="peg-btn" data-color="0" aria-label="Red peg, key 1"><span class="peg-dot c0">1</span><small>Red</small></button>
-          <button type="button" class="peg-btn" data-color="1" aria-label="Green peg, key 2"><span class="peg-dot c1">2</span><small>Green</small></button>
-          <button type="button" class="peg-btn" data-color="2" aria-label="Yellow peg, key 3"><span class="peg-dot c2">3</span><small>Yellow</small></button>
-          <button type="button" class="peg-btn" data-color="3" aria-label="Purple peg, key 4"><span class="peg-dot c3">4</span><small>Purple</small></button>
-          <button type="button" class="peg-btn" data-color="4" aria-label="Orange peg, key 5"><span class="peg-dot c4">5</span><small>Orange</small></button>
+          <button type="button" class="peg-btn" data-color="0" aria-label="Red peg, key 1"><span class="peg-dot c0"></span><small>Red</small></button>
+          <button type="button" class="peg-btn" data-color="1" aria-label="Green peg, key 2"><span class="peg-dot c1"></span><small>Green</small></button>
+          <button type="button" class="peg-btn" data-color="2" aria-label="Yellow peg, key 3"><span class="peg-dot c2"></span><small>Yellow</small></button>
+          <button type="button" class="peg-btn" data-color="3" aria-label="Purple peg, key 4"><span class="peg-dot c3"></span><small>Purple</small></button>
+          <button type="button" class="peg-btn" data-color="4" aria-label="Orange peg, key 5"><span class="peg-dot c4"></span><small>Orange</small></button>
           <button type="button" class="dock-btn clear-btn" id="btn-clear" aria-label="Clear peg">Clear</button>
         </div>
         <div class="dock-actions">
@@ -141,10 +143,37 @@
   </section>
 
   <footer>
-    <p class="touch-help">Tap or drag colored pegs onto your active row, then press <strong>MATCH?</strong>. <span class="clue-blue">Blue</span> = right color &amp; place · <span class="clue-white">White</span> = right color only.</p>
+    <p class="touch-help">Tap a slot, then choose a color to fill or replace its peg. Press <strong>MATCH?</strong> to check. <span class="clue-blue">Blue</span> = right color &amp; place · <span class="clue-white">White</span> = right color only.</p>
     <p><kbd>1</kbd>–<kbd>5</kbd> peg <span>·</span> <kbd>←</kbd> <kbd>→</kbd> slot <span>·</span> <kbd>⌫</kbd> clear <span>·</span> <kbd>ENTER</kbd> match <span>·</span> <kbd>P</kbd> pause</p>
   </footer>
   <p class="sr-only" id="announcement" aria-live="polite"></p>
+
+  <dialog class="overlay-card practice" id="practice" aria-labelledby="practice-title">
+    <h2 id="practice-title">Practice a Guess</h2>
+    <p class="overlay-copy">Check this example guess to see how the clues are counted.</p>
+    <div class="reveal-codes">
+      <div class="reveal-row" id="practice-code-row" hidden>
+        <span>Example code</span>
+        <div class="reveal-pegs" id="practice-code" role="group" aria-label="Example code pegs"></div>
+      </div>
+      <div class="reveal-row">
+        <span>Example guess</span>
+        <div class="reveal-pegs" id="practice-guess" role="group" aria-label="Example guess pegs"></div>
+      </div>
+    </div>
+    <div id="practice-result" hidden>
+      <h3 id="practice-score" tabindex="-1"></h3>
+      <ul class="practice-clues">
+        <li><strong class="clue-blue">Blue</strong> <span id="practice-blue"></span></li>
+        <li><strong class="clue-white">White</strong> <span id="practice-white"></span></li>
+      </ul>
+      <p class="overlay-copy">During a match, clues show counts only. You work out which pegs earned them.</p>
+    </div>
+    <form method="dialog" class="overlay-actions">
+      <button type="submit" class="btn-secondary" id="close-practice">Back to Setup</button>
+      <button type="button" class="btn-primary" id="check-practice" autofocus>Match?</button>
+    </form>
+  </dialog>
 </main>
 
 <script src="runtime.js"></script>

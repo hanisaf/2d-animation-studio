@@ -178,7 +178,7 @@ canvas[hidden], #setup-screen[hidden], .overlay[hidden], .touch-dock[hidden], [h
   flex-wrap: wrap;
   justify-content: center;
   gap: 12px 20px;
-  margin-bottom: 18px;
+  margin: 18px 0;
   padding: 12px 14px;
   border: 1px solid #3f3850;
   border-radius: 8px;
@@ -298,7 +298,18 @@ canvas[hidden], #setup-screen[hidden], .overlay[hidden], .touch-dock[hidden], [h
   flex-direction: column;
   gap: 12px;
 }
-.roster-block .option-label { margin-bottom: 6px; }
+.roster-roles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.roster-roles .seg-btn[aria-pressed="true"] {
+  background: linear-gradient(#ffe6a0, #dca64b);
+}
+#choose-rival[aria-pressed="true"] {
+  background: linear-gradient(#aadaff, #68a8e8);
+  border-color: #c7e8ff;
+}
 
 .hero-grid {
   display: grid;
@@ -367,6 +378,14 @@ canvas[hidden], #setup-screen[hidden], .overlay[hidden], .touch-dock[hidden], [h
 }
 #start-match:hover, .btn-primary:hover { filter: brightness(1.08); }
 
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.setup-actions button { flex: 1 1 125px; }
+.setup-actions #start-match { width: auto; flex-grow: 2; }
+
 .btn-secondary {
   border: 1px solid #6b617a;
   background: #1b1729;
@@ -404,6 +423,22 @@ canvas[hidden], #setup-screen[hidden], .overlay[hidden], .touch-dock[hidden], [h
   border-radius: 10px;
   background: linear-gradient(160deg, #1b182c, #0f1224);
   box-shadow: 0 18px 45px #000a;
+}
+.overlay.round-complete {
+  inset-inline: 20%;
+  background: transparent;
+  backdrop-filter: none;
+}
+.round-complete .overlay-card {
+  max-height: 100%;
+  overflow: auto;
+  box-shadow: 0 4px 14px #0006;
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .overlay.round-complete {
+    inset-inline: 0;
+    inset-block-start: 12%;
+  }
 }
 .overlay-card h2 {
   font-size: clamp(24px, 4.5vw, 38px);
@@ -458,6 +493,43 @@ canvas[hidden], #setup-screen[hidden], .overlay[hidden], .touch-dock[hidden], [h
   flex-wrap: wrap;
 }
 .overlay-actions button { flex: 1 1 130px; }
+
+.practice {
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  color: inherit;
+}
+.practice::backdrop { background: #080a16bf; }
+.practice h3 { margin: 0 0 8px; }
+.practice-clues {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.practice-clues strong { margin-right: 4px; }
+.practice .reveal-pegs { gap: 9px; }
+.practice [data-clue="blue"] { outline: 2px solid #7cc6ff; outline-offset: 1px; }
+.practice [data-clue="white"] { outline: 2px solid #f2f0e9; outline-offset: 1px; }
+
+@media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
+  .overlay.round-complete { padding: 8px; }
+  .round-complete .overlay-card { padding: 10px 12px; }
+  .round-complete .overlay-card h2 { font-size: 22px; }
+  .round-complete .overlay-copy { margin-bottom: 8px; }
+  .round-complete .reveal-codes { padding: 6px 8px; margin-bottom: 8px; }
+  .round-complete .overlay-actions { gap: 6px; }
+  .round-complete .overlay-actions button {
+    flex-basis: 100px;
+    padding: 6px;
+    font-size: 11px;
+    letter-spacing: .5px;
+  }
+}
 
 /* ---------- Tactile Peg Dock ---------- */
 .touch-dock {
@@ -650,6 +722,18 @@ kbd {
   #setup-screen { padding: 14px 10px; }
   .setup-options { padding: 8px; gap: 8px; }
   .option-group { flex-wrap: wrap; justify-content: center; }
+  .setup-matchup { padding: 6px; }
+  .portrait-card {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    column-gap: 4px;
+    align-items: center;
+    text-align: left;
+  }
+  .portrait-card img { grid-row: span 2; height: 48px; margin: 0; }
+  .portrait-role { justify-self: start; }
+  .portrait-card p { display: none; }
+  .portrait-card h3 { margin: 0; font-size: 12px; }
   .hero-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
   .hero-card img { height: 42px; }
   .hero-card span { font-size: 8px; min-height: 20px; }

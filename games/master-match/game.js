@@ -1,5 +1,5 @@
 import {
-  WIDTH, HEIGHT, CODE_LENGTH, MAX_TRIES, COLORS, HEROES, MasterMatchGame,
+  WIDTH, HEIGHT, CODE_LENGTH, MAX_TRIES, COLORS, HEROES, MasterMatchGame, scoreGuess,
 } from './model.js';
 
 const $ = id => document.getElementById(id);
@@ -11,6 +11,7 @@ const touchDockEl = $('touch-dock');
 const setupScreenEl = $('setup-screen');
 
 const RENDER_SCALE = 2;
+const PORTRAIT_RIG_SCALE = 3;
 const PORTRAIT_W = 540;
 const PORTRAIT_H = 520;
 
@@ -24,6 +25,8 @@ let lastFrame = 0;
 let dragState = null; // { pointerId, source: 'bin'|'slot', colorId, fromSlot, startX, startY, x, y, moved }
 let hoverHit = null;
 let bgCache = null;
+let rivalRemark = '';
+let rivalRemarkUntil = 0;
 
 // Prevent unwanted text selection & context menu during touch gameplay.
 document.addEventListener('selectstart', e => {
@@ -183,6 +186,22 @@ function drawHeroInto(targetCtx, heroId, cx, footY, scale, pose) {
   }
 }
 
+const portraitBuffer = document.createElement('canvas');
+const portraitCtx = portraitBuffer.getContext('2d');
+
+function drawGamePortrait(c, hero, rect, footY, scale, pose) {
+  // Render at a fixed rig scale so pixel-width ink shrinks with the portrait.
+  const ratio = PORTRAIT_RIG_SCALE / scale;
+  const width = rect.w * ratio;
+  const height = rect.h * ratio;
+  if (portraitBuffer.width !== Math.ceil(width)) portraitBuffer.width = Math.ceil(width);
+  if (portraitBuffer.height !== Math.ceil(height)) portraitBuffer.height = Math.ceil(height);
+  portraitCtx.clearRect(0, 0, portraitBuffer.width, portraitBuffer.height);
+  drawHeroInto(portraitCtx, hero.id, width / 2, (footY - rect.y) * ratio, hero.scale * PORTRAIT_RIG_SCALE, pose);
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(portraitBuffer, 0, 0, width, height, rect.x, rect.y, rect.w, rect.h);
+}
+
 // Pre-render crisp setup portrait PNG data URLs offline.
 const heroMeta = id => HEROES.find(h => h.id === id) || HEROES[0];
 const portraitURLs = {};
@@ -236,6 +255,17 @@ function buildRosterGrid(containerId, which) {
 buildRosterGrid('player-grid', 'hero');
 buildRosterGrid('rival-grid', 'rival');
 
+function showRoster(role) {
+  const choosingRival = role === 'rival';
+  $('choose-player').setAttribute('aria-pressed', String(!choosingRival));
+  $('choose-rival').setAttribute('aria-pressed', String(choosingRival));
+  $('player-grid').hidden = choosingRival;
+  $('rival-grid').hidden = !choosingRival;
+}
+
+$('choose-player').onclick = () => showRoster('player');
+$('choose-rival').onclick = () => showRoster('rival');
+
 function syncSetupUI() {
   const isVersus = game.mode === 'versus';
   document.querySelectorAll('[data-mode]').forEach(btn => {
@@ -245,7 +275,8 @@ function syncSetupUI() {
     btn.setAttribute('aria-pressed', String(btn.dataset.difficulty === game.difficulty));
   });
   $('difficulty-group').hidden = !isVersus;
-  $('rival-roster-block').hidden = !isVersus;
+  $('roster-roles').hidden = !isVersus;
+  if (!isVersus) showRoster('player');
   document.querySelector('.setup-matchup').classList.toggle('solo-only', !isVersus);
 
   const dupBtn = $('toggle-dupes');
@@ -295,6 +326,43 @@ $('toggle-dupes').onclick = () => {
   game.configure({ allowDuplicates: !game.allowDuplicates });
   syncSetupUI();
   announce(`Duplicate colors ${game.allowDuplicates ? 'allowed' : 'off'}.`);
+};
+
+const practiceCode = [0, 1, 2, 3];
+const practiceGuess = [0, 2, 4, 4];
+
+function makeRevealPeg(colorId) {
+  const peg = document.createElement('span');
+  peg.className = `reveal-peg c${colorId}`;
+  peg.title = COLORS[colorId].name;
+  peg.setAttribute('role', 'img');
+  peg.setAttribute('aria-label', COLORS[colorId].name);
+  return peg;
+}
+
+$('open-practice').onclick = () => {
+  $('practice-guess').replaceChildren(...practiceGuess.map(makeRevealPeg));
+  $('practice-code').replaceChildren(...practiceCode.map(makeRevealPeg));
+  $('practice-code-row').hidden = true;
+  $('practice-result').hidden = true;
+  $('check-practice').hidden = false;
+  $('practice').showModal();
+  $('check-practice').focus();
+};
+
+$('check-practice').onclick = () => {
+  const { blue, white } = scoreGuess(practiceCode, practiceGuess);
+  $('practice-score').textContent = `${blue} blue · ${white} white`;
+  $('practice-blue').textContent = 'Red is in the first slot of both rows. It earns one blue clue.';
+  $('practice-white').textContent = 'Yellow is in slot 2 of the guess and slot 3 of the code. It earns one white clue.';
+  $('practice-code').children[0].dataset.clue = 'blue';
+  $('practice-guess').children[0].dataset.clue = 'blue';
+  $('practice-code').children[2].dataset.clue = 'white';
+  $('practice-guess').children[1].dataset.clue = 'white';
+  $('practice-code-row').hidden = false;
+  $('practice-result').hidden = false;
+  $('check-practice').hidden = true;
+  $('practice-score').focus();
 };
 
 function focusCanvas() {
@@ -473,11 +541,95 @@ $('btn-peek').onclick = () => {
 };
 
 // ---------------- Game Event Bridge ----------------
+const RIVAL_LINES = {
+  sami: {
+    miss: 'Time for a second opinion.',
+    strong: 'The clues are looking healthy.',
+    near: 'Three in place. One stubborn symptom.',
+    lastWin: 'Just in time. That was a close call.',
+  },
+  safadi: {
+    miss: 'A useful result. Cross those colors off.',
+    strong: 'That narrows the possibilities.',
+    near: 'Three positions confirmed. One to resolve.',
+    lastWin: 'The final trial confirms it.',
+  },
+  alma: {
+    miss: 'No sparkle in that one.',
+    strong: 'There it is. The pattern is starting to sparkle!',
+    near: 'Three stars lined up. One more!',
+    lastWin: 'One last sparkle and the whole thing clicked!',
+  },
+  danny: {
+    miss: 'Well, that guess tripped over its own feet.',
+    strong: 'Now we’re cooking!',
+    near: 'Three! That last peg is dodging me.',
+    lastWin: 'Ha! Right at the buzzer!',
+  },
+  jenna: {
+    miss: 'Back to the sketchbook.',
+    strong: 'The outline is coming together.',
+    near: 'Three inked in. One still in pencil.',
+    lastWin: 'One final brushstroke did it.',
+  },
+  housam: {
+    miss: 'Zero matches. I’ll eliminate that set.',
+    strong: 'Good. I can work with those constraints.',
+    near: 'Three exact. One variable remains.',
+    lastWin: 'Solved on the tenth try. Just enough.',
+  },
+  neptune: {
+    miss: 'Nothing in that net.',
+    strong: 'I’ve picked up the current!',
+    near: 'Three caught. One slipped the net.',
+    lastWin: 'Snagged it just before the tide turned!',
+  },
+  jester_fester: {
+    miss: 'That was the rehearsal. Obviously.',
+    strong: 'Aha! Now for the next trick.',
+    near: 'Three pegs in place. Who taught the fourth to vanish?',
+    lastWin: 'A grand finale! I meant to leave it that late.',
+  },
+  robo_safadi: {
+    miss: 'ZERO MATCHES. RECALCULATING.',
+    strong: 'PATTERN DETECTED.',
+    near: 'THREE POSITIONS CONFIRMED. ONE UNRESOLVED.',
+    lastWin: 'CODE SOLVED. TRIES REMAINING: ZERO.',
+  },
+  dragon: {
+    miss: 'Well, that one went up in smoke.',
+    strong: 'Now we’re getting warm.',
+    near: 'Three in place. I can almost smell the last one.',
+    lastWin: 'Got it with my last puff!',
+  },
+};
+
+function reactToRivalGuess({ blue, white, row }) {
+  if (blue === CODE_LENGTH || game.playerBoard.solved || row === game.maxTries) return '';
+  const lines = RIVAL_LINES[game.rivalId];
+  if (blue === CODE_LENGTH - 1) {
+    game.setMood('rival', 'shock', 1.6);
+    return lines.near;
+  }
+  if (blue >= 2 || blue + white >= 3) {
+    game.setMood('rival', 'happy', 1.6);
+    return lines.strong;
+  }
+  if (blue + white === 0) return lines.miss;
+  return '';
+}
+
 game.onEvent = (type, payload) => {
   playSound(type, payload);
-  if (type === 'guess') {
-    const whoLabel = payload.who === 'player' ? 'Your' : `${heroMeta(game.rivalId).name}'s`;
-    announce(`${whoLabel} row ${payload.row}: ${payload.blue} blue (correct place and color), ${payload.white} white (correct color only).`);
+  if (type === 'start') {
+    rivalRemark = '';
+  } else if (type === 'guess') {
+    const isRival = payload.who === 'rival';
+    rivalRemark = isRival ? reactToRivalGuess(payload) : '';
+    rivalRemarkUntil = animTime + 3.5;
+    const whoLabel = isRival ? `${heroMeta(game.rivalId).name}'s` : 'Your';
+    const clueText = `${whoLabel} row ${payload.row}: ${payload.blue} blue (correct place and color), ${payload.white} white (correct color only).`;
+    announce(rivalRemark ? `${clueText} ${rivalRemark}` : clueText);
   } else if (type === 'secretLocked') {
     announce(`Secret code locked for ${heroMeta(game.rivalId).name}! Your turn to guess.`);
   } else if (type === 'duplicateBlocked') {
@@ -509,13 +661,7 @@ function renderRevealCodes() {
     label.textContent = item.label;
     const pegs = document.createElement('div');
     pegs.className = 'reveal-pegs';
-    for (const c of item.secret) {
-      const dot = document.createElement('span');
-      dot.className = `reveal-peg c${c}`;
-      dot.textContent = COLORS[c].short;
-      dot.title = COLORS[c].name;
-      pegs.append(dot);
-    }
+    pegs.append(...item.secret.map(makeRevealPeg));
     row.append(label, pegs);
     container.append(row);
   }
@@ -557,6 +703,7 @@ function syncGameUI() {
     btn.disabled = !canInteract;
   }
 
+  overlayEl.classList.toggle('round-complete', ['won', 'lost', 'draw'].includes(game.state));
   if (game.state === 'selecting') {
     $('state-label').textContent = 'CHOOSE YOUR MATCH';
     overlayEl.hidden = true;
@@ -568,7 +715,7 @@ function syncGameUI() {
   } else if (game.state === 'playing') {
     $('state-label').textContent = game.turn === 'rival'
       ? `${heroMeta(game.rivalId).name.toUpperCase()} IS THINKING…`
-      : game.canSubmit() ? 'PRESS MATCH? TO CHECK YOUR GUESS' : 'PLACE 4 PEGS ON YOUR ACTIVE ROW';
+      : `SLOT ${game.playerBoard.cursor + 1} SELECTED · ${game.canSubmit() ? 'EDIT OR PRESS MATCH?' : 'CHOOSE A COLOR'}`;
     overlayEl.hidden = true;
   } else if (game.state === 'paused') {
     $('state-label').textContent = 'GAME PAUSED';
@@ -591,7 +738,9 @@ function syncGameUI() {
     } else if (game.state === 'lost') {
       $('overlay-title').textContent = game.mode === 'versus' ? `${heroMeta(game.rivalId).name.toUpperCase()} WON!` : 'OUT OF TRIES!';
       $('overlay-copy').textContent = game.mode === 'versus'
-        ? `${heroMeta(game.rivalId).name} cracked their code in ${game.rivalBoard.rows.length} tries. Ready for a rematch?`
+        ? game.rivalBoard.rows.length === game.maxTries
+          ? `“${RIVAL_LINES[game.rivalId].lastWin}”`
+          : `${heroMeta(game.rivalId).name} cracked their code in ${game.rivalBoard.rows.length} tries. Ready for a rematch?`
         : 'All 10 tries used! Study the revealed code and try again.';
     } else {
       $('overlay-title').textContent = game.playerBoard.solved ? 'DEAD HEAT!' : 'STALEMATE!';
@@ -655,10 +804,14 @@ window.addEventListener('keydown', e => {
   }
   if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
     e.preventDefault();
+    peekRival = false;
     game.moveCursor(-1);
+    syncGameUI();
   } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
     e.preventDefault();
+    peekRival = false;
     game.moveCursor(1);
+    syncGameUI();
   } else if (e.code === 'Backspace' || e.code === 'Delete') {
     e.preventDefault();
     game.clearSlot();
@@ -929,6 +1082,9 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   if (hit.kind === 'slot') {
+    game.setCursor(hit.slot);
+    syncGameUI();
+    announce(`Slot ${hit.slot + 1} selected. Choose a color to place or replace the peg.`);
     const existing = game.playerBoard.draft[hit.slot];
     if (existing !== null) {
       canvas.setPointerCapture(e.pointerId);
@@ -940,8 +1096,6 @@ canvas.addEventListener('pointerdown', e => {
         fromSlot: hit.slot,
         startX: pt.x, startY: pt.y, x: pt.x, y: pt.y, moved: false,
       };
-    } else {
-      game.setCursor(hit.slot);
     }
   }
 });
@@ -1004,8 +1158,6 @@ function finishDrag(e, cancelled = false) {
   } else if (drag.source === 'slot') {
     if (drag.moved && dropHit?.kind === 'slot' && dropHit.slot !== drag.fromSlot) {
       game.swapSlots(drag.fromSlot, dropHit.slot);
-    } else if (!drag.moved) {
-      game.clearSlot(drag.fromSlot);
     }
   }
   syncGameUI();
@@ -1081,7 +1233,7 @@ function buildBackdropCache() {
   return off;
 }
 
-function drawPeg(c, cx, cy, r, colorId, { alpha = 1, scale = 1, label = true, glow = false } = {}) {
+function drawPeg(c, cx, cy, r, colorId, { alpha = 1, scale = 1, glow = false } = {}) {
   const col = COLORS[colorId];
   if (!col) return;
   c.save();
@@ -1123,14 +1275,6 @@ function drawPeg(c, cx, cy, r, colorId, { alpha = 1, scale = 1, label = true, gl
   c.fillStyle = 'rgba(255, 255, 255, 0.58)';
   c.fill();
 
-  // Center embossed peg cap + color number for accessibility
-  if (label && r >= 8.5) {
-    c.font = `900 ${Math.round(r * 0.96)}px system-ui, sans-serif`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillStyle = colorId === 2 ? 'rgba(55, 36, 4, 0.85)' : 'rgba(255, 255, 255, 0.92)';
-    c.fillText(col.short, 0, 0.8);
-  }
   c.restore();
 }
 
@@ -1167,7 +1311,7 @@ function drawPegTray(c, bins, interactive) {
     ];
     for (const [fx, fy, pr] of pileOffsets) {
       drawPeg(c, bin.x + bin.w * fx, bin.y + bin.h * fy, pr, bin.colorId, {
-        alpha: used ? 0.32 : 1, label: false,
+        alpha: used ? 0.32 : 1,
       });
     }
     // Soft inner top shadow
@@ -1250,9 +1394,9 @@ function drawPortraitCard(c, rect, heroId, mood, isActiveTurn, accentColor, subt
 
   const lookDir = accentColor === '#FFE066' ? 1 : -1;
   const pose = moodPose(heroId, mood, animTime, lookDir);
-  const drawScale = hero.scale * (win.h / 118);
-  const footY = win.y + win.h * 1.16 + (hero.yOff || 0) * (win.h / 118);
-  drawHeroInto(c, heroId, win.x + win.w / 2, footY, drawScale, pose);
+  const scale = win.h / 118;
+  const footY = win.y + win.h * 1.16 + (hero.yOff || 0) * scale;
+  drawGamePortrait(c, hero, win, footY, scale, pose);
   c.restore();
 
   // Nameplate bar
@@ -1496,21 +1640,20 @@ function drawMasterBoard(c, m, board, { isPlayer, isInteractive, coverOpen = 0, 
           glow: guessed.blue === CODE_LENGTH,
         });
       } else if (isPlayerActive) {
-        // Active draft peg or pulsing cursor ring
+        // Active draft peg and selected slot outline
         const draftColor = board.draft[s];
         const isCursor = board.cursor === s;
         const isFlashing = board.flashSlot === s && board.flashTimer > 0;
-        if (isCursor || isFlashing) {
-          const pulse = 0.65 + 0.35 * Math.sin(animTime * 6.5);
-          c.beginPath();
-          c.arc(slot.cx, slot.cy, slot.r + 2.5, 0, Math.PI * 2);
-          c.lineWidth = isFlashing ? 3 : 2;
-          c.strokeStyle = isFlashing ? '#ff6b6b' : `rgba(255, 224, 102, ${pulse})`;
-          c.stroke();
-        }
         if (draftColor !== null) {
           const beingDragged = dragState?.source === 'slot' && dragState.fromSlot === s && dragState.moved;
           drawPeg(c, slot.cx, slot.cy, slot.r, draftColor, { alpha: beingDragged ? 0.35 : 1 });
+        }
+        if (isCursor || isFlashing) {
+          c.beginPath();
+          c.arc(slot.cx, slot.cy, slot.r + 2.5, 0, Math.PI * 2);
+          c.lineWidth = 3;
+          c.strokeStyle = isFlashing ? '#ff6b6b' : '#ffe066';
+          c.stroke();
         }
       } else if (isRivalThinkingRow && s < revealCount) {
         drawPeg(c, slot.cx, slot.cy, slot.r, pendingGuess[s]);
@@ -1788,12 +1931,14 @@ function drawPortraitTopStrip(c, strip) {
   const rHero = heroMeta(game.rivalId);
 
   // Left mini portrait (You)
+  const playerWin = { x: strip.x + 5, y: strip.y + 5, w: 42, h: 42 };
   c.save();
-  roundRectPath(c, strip.x + 5, strip.y + 5, 42, 42, 6);
+  roundRectPath(c, playerWin.x, playerWin.y, playerWin.w, playerWin.h, 6);
   c.fillStyle = '#241f38';
   c.fill();
   c.clip();
-  drawHeroInto(c, pHero.id, strip.x + 26, strip.y + 54 + (pHero.yOff || 0) * 0.35, pHero.scale * 0.42, moodPose(pHero.id, game.playerMood, animTime, 1));
+  drawGamePortrait(c, pHero, playerWin, strip.y + 54 + (pHero.yOff || 0) * 0.35,
+    0.42, moodPose(pHero.id, game.playerMood, animTime, 1));
   c.restore();
 
   c.textAlign = 'left';
@@ -1808,12 +1953,14 @@ function drawPortraitTopStrip(c, strip) {
 
   if (game.mode === 'versus') {
     // Right mini portrait (Rival)
+    const rivalWin = { x: strip.x + strip.w - 47, y: strip.y + 5, w: 42, h: 42 };
     c.save();
-    roundRectPath(c, strip.x + strip.w - 47, strip.y + 5, 42, 42, 6);
+    roundRectPath(c, rivalWin.x, rivalWin.y, rivalWin.w, rivalWin.h, 6);
     c.fillStyle = '#1a2740';
     c.fill();
     c.clip();
-    drawHeroInto(c, rHero.id, strip.x + strip.w - 26, strip.y + 54 + (rHero.yOff || 0) * 0.35, rHero.scale * 0.42, moodPose(rHero.id, game.rivalMood, animTime, -1));
+    drawGamePortrait(c, rHero, rivalWin, strip.y + 54 + (rHero.yOff || 0) * 0.35,
+      0.42, moodPose(rHero.id, game.rivalMood, animTime, -1));
     c.restore();
 
     c.textAlign = 'right';
@@ -1829,26 +1976,39 @@ function drawPortraitTopStrip(c, strip) {
 }
 
 function drawBanner(c) {
-  if (!game.banner || game.bannerTimer <= 0 || game.state !== 'playing') return;
-  const alpha = Math.min(1, game.bannerTimer * 1.6);
+  if (game.state !== 'playing') return;
+  const showingRemark = !game.banner;
+  const timeLeft = showingRemark ? rivalRemarkUntil - animTime : game.bannerTimer;
+  const text = showingRemark ? rivalRemark : game.banner;
+  if (!text || timeLeft <= 0) return;
+  const alpha = Math.min(1, timeLeft * 1.6);
   c.save();
   c.globalAlpha = alpha;
-  const bw = Math.min(logicalW - 40, 340);
-  const bh = 32;
+  const bw = Math.min(logicalW - 40, showingRemark ? 490 : 340);
+  const bh = showingRemark ? 44 : 32;
   const bx = (logicalW - bw) / 2;
   // Place banner over the top shield area so Row 1 at the bottom is never obscured.
   const by = portraitMode ? 72 : 24;
   roundRectPath(c, bx, by, bw, bh, 16);
   c.fillStyle = 'rgba(15, 13, 28, 0.94)';
   c.fill();
-  c.strokeStyle = '#FFE066';
+  c.strokeStyle = showingRemark ? '#7cc6ff' : '#ffe066';
   c.lineWidth = 2;
   c.stroke();
-  c.font = '900 11.5px system-ui, sans-serif';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.fillStyle = '#FFE066';
-  c.fillText(game.banner, logicalW / 2, by + bh / 2);
+  if (showingRemark) {
+    c.font = `800 ${portraitMode ? 16 : 12}px system-ui, sans-serif`;
+    c.fillStyle = '#7cc6ff';
+    c.fillText(heroMeta(game.rivalId).name, logicalW / 2, by + 12);
+    c.font = `700 ${portraitMode ? 19 : 15}px system-ui, sans-serif`;
+    c.fillStyle = '#f1f0e7';
+    c.fillText(text, logicalW / 2, by + 31, bw - 20);
+  } else {
+    c.font = '900 11.5px system-ui, sans-serif';
+    c.fillStyle = '#ffe066';
+    c.fillText(text, logicalW / 2, by + bh / 2, bw - 20);
+  }
   c.restore();
 }
 

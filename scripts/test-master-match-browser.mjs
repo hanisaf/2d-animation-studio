@@ -79,13 +79,25 @@ try {
   // Screenshot setup screen
   await page.screenshot({ path: '/tmp/master-match-setup-desktop.png', fullPage: false });
 
+  await page.click('#open-practice');
+  assert.equal(await page.$eval('#practice-code-row', el => el.hidden), true);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#practice-score', el => el.textContent), '1 blue · 1 white');
+  assert.deepEqual(await page.$$eval('#practice-guess [data-clue]', pegs => pegs.map(peg => peg.dataset.clue)), ['blue', 'white']);
+  await page.screenshot({ path: '/tmp/master-match-practice-desktop.png', fullPage: false });
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$eval('#practice', el => el.open), false);
+  assert.deepEqual(await page.evaluate(() => window.__masterMatch.getState()), initState);
+
   // Select Alma as hero, Robo-Safadi as rival, start match -> enters pickSecret!
   await page.click('#player-grid [data-hero="alma"]');
+  await page.click('#choose-rival');
   await page.click('#rival-grid [data-rival="robo_safadi"]');
   await page.click('#start-match');
 
   // Verify pickSecret state and canvas backing resolution
   await page.waitForFunction(() => window.__masterMatch.getState().state === 'pickSecret');
+  await page.waitForFunction(() => document.querySelector('#game').getContext('2d').getImageData(100, 100, 1, 1).data[3] === 255);
   const canvasInfo = await page.$eval('#game', c => ({
     width: c.width,
     height: c.height,
@@ -120,6 +132,14 @@ try {
   s = await page.evaluate(() => window.__masterMatch.getState());
   assert.deepEqual(s.draft, [0, 0, 1, 2]);
 
+  const field = await (await page.$('#game')).boundingBox();
+  // Second peg in the bottom row of the desktop versus board.
+  await page.mouse.click(field.x + field.width * 253 / 960, field.y + field.height * 496 / 540);
+  assert.match(await page.$eval('#state-label', el => el.textContent), /^SLOT 2 SELECTED/);
+  assert.deepEqual(await page.evaluate(() => window.__masterMatch.getState().draft), [0, 0, 1, 2]);
+  await page.keyboard.press('Digit5');
+  assert.deepEqual(await page.evaluate(() => window.__masterMatch.getState().draft), [0, 4, 1, 2]);
+
   // Submit via Enter and wait for rival to finish turn 1
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => {
@@ -128,7 +148,8 @@ try {
   }, { timeout: 5000 });
   if ((await page.evaluate(() => window.__masterMatch.getState().state)) === 'playing') {
     assert.equal(await page.$eval('.peg-btn[data-color="0"]', el => el.disabled), false, 'Peg dock must re-enable after rival turn');
-    assert.equal(await page.$eval('#state-label', el => el.textContent), 'PLACE 4 PEGS ON YOUR ACTIVE ROW');
+    assert.equal(await page.$eval('#state-label', el => el.textContent), 'SLOT 1 SELECTED · CHOOSE A COLOR');
+    await page.waitForFunction(() => /PATTERN DETECTED|THREE POSITIONS CONFIRMED/.test(document.querySelector('#announcement').textContent));
   }
 
   // Screenshot active versus duel after row 1
@@ -186,6 +207,13 @@ try {
   for (const vp of viewports) {
     await page.setViewport({ width: vp.width, height: vp.height, isMobile: vp.isMobile, hasTouch: vp.hasTouch });
     await page.goto(pathToFileURL(portableHtml).href, { waitUntil: 'load' });
+    if (vp.name === 'portrait-320') {
+      await page.tap('#open-practice');
+      await page.tap('#check-practice');
+      assert.equal(await page.$eval('#practice-score', el => el.textContent), '1 blue · 1 white');
+      await page.screenshot({ path: '/tmp/master-match-practice-portrait-320.png', fullPage: false });
+      await page.tap('#close-practice');
+    }
     await page.tap('#start-match');
     await page.waitForFunction(() => window.__masterMatch.getState().state === 'pickSecret');
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -204,7 +232,16 @@ try {
     // Place 2 pegs (including a duplicate!) by touch so board shows active pegs in screenshot
     await page.tap('.peg-btn[data-color="0"]');
     await page.tap('.peg-btn[data-color="0"]');
+    if (vp.name === 'portrait-320') {
+      const board = await (await page.$('#game')).boundingBox();
+      await page.touchscreen.tap(board.x + board.width * 159 / 540, board.y + board.height * 484 / 520);
+      assert.match(await page.$eval('#state-label', el => el.textContent), /^SLOT 2 SELECTED/);
+      assert.deepEqual((await page.evaluate(() => window.__masterMatch.getState().draft)).slice(0, 2), [0, 0]);
+      await page.tap('.peg-btn[data-color="3"]');
+      assert.deepEqual((await page.evaluate(() => window.__masterMatch.getState().draft)).slice(0, 2), [0, 3]);
+    }
 
+    await page.waitForFunction(() => [...document.querySelectorAll('.peg-btn')].every(el => getComputedStyle(el).transform === 'none'));
     const geo = await page.evaluate(() => {
       const rect = el => {
         const r = el.getBoundingClientRect();
