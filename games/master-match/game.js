@@ -106,6 +106,22 @@ function playSound(kind, payload = {}) {
 document.addEventListener('pointerdown', unlockAudio, { capture: true });
 document.addEventListener('keydown', unlockAudio, { capture: true });
 
+function stopRivalSpeech() {
+  window.speechSynthesis?.cancel();
+}
+
+function speakRivalLine(text) {
+  const speech = window.speechSynthesis;
+  if (!text || !soundEnabled || !speech || !window.SpeechSynthesisUtterance) return;
+
+  const line = new window.SpeechSynthesisUtterance(text);
+  line.lang = 'en-US';
+  const localVoice = speech.getVoices().find(voice => voice.localService && voice.lang === line.lang);
+  if (localVoice) line.voice = localVoice;
+  stopRivalSpeech();
+  speech.speak(line);
+}
+
 // ---------------- Rig Drawing & Portraits ----------------
 const RIGS = {
   sami:          (x, y, s, o) => sami(x, y, s, o),
@@ -409,11 +425,13 @@ $('sound').onclick = () => {
   $('sound').textContent = `Sound: ${soundEnabled ? 'on' : 'off'}`;
   $('sound').setAttribute('aria-pressed', String(soundEnabled));
   if (soundEnabled) unlockAudio();
+  else stopRivalSpeech();
   if (game.state === 'playing') focusCanvas();
 };
 
 $('setup-btn').onclick = () => {
   cancelDrag();
+  stopRivalSpeech();
   peekRival = false;
   game.returnToSelect();
   document.body.classList.remove('play-session');
@@ -619,14 +637,24 @@ function reactToRivalGuess({ blue, white, row }) {
   return '';
 }
 
+function rivalVictoryQuote() {
+  return game.mode === 'versus' && game.rivalBoard.rows.length === game.maxTries
+    ? RIVAL_LINES[game.rivalId].lastWin
+    : '';
+}
+
 game.onEvent = (type, payload) => {
   playSound(type, payload);
-  if (type === 'start') {
+  if (type === 'start' || type === 'pickSecret') {
+    stopRivalSpeech();
     rivalRemark = '';
+  } else if (type === 'pause') {
+    stopRivalSpeech();
   } else if (type === 'guess') {
     const isRival = payload.who === 'rival';
     rivalRemark = isRival ? reactToRivalGuess(payload) : '';
     rivalRemarkUntil = animTime + 3.5;
+    speakRivalLine(rivalRemark);
     const whoLabel = isRival ? `${heroMeta(game.rivalId).name}'s` : 'Your';
     const clueText = `${whoLabel} row ${payload.row}: ${payload.blue} blue (correct place and color), ${payload.white} white (correct color only).`;
     announce(rivalRemark ? `${clueText} ${rivalRemark}` : clueText);
@@ -637,6 +665,7 @@ game.onEvent = (type, payload) => {
   } else if (type === 'win') {
     announce(`You cracked the code in ${payload.triesUsed} tries! Score ${game.score}.`);
   } else if (type === 'lose') {
+    speakRivalLine(rivalVictoryQuote());
     announce(game.mode === 'versus' ? `${heroMeta(game.rivalId).name} cracked the code first.` : 'Out of tries! Secret code revealed.');
   } else if (type === 'draw') {
     announce(game.playerBoard.solved ? 'Draw! Both players cracked their codes on the same turn.' : 'Stalemate! Neither player cracked the code.');
@@ -737,9 +766,10 @@ function syncGameUI() {
       $('overlay-copy').textContent = `Solved in ${game.playerBoard.rows.length} ${game.playerBoard.rows.length === 1 ? 'try' : 'tries'}! Total score: ${game.score} (Streak: ${game.streak}).`;
     } else if (game.state === 'lost') {
       $('overlay-title').textContent = game.mode === 'versus' ? `${heroMeta(game.rivalId).name.toUpperCase()} WON!` : 'OUT OF TRIES!';
+      const quote = rivalVictoryQuote();
       $('overlay-copy').textContent = game.mode === 'versus'
-        ? game.rivalBoard.rows.length === game.maxTries
-          ? `“${RIVAL_LINES[game.rivalId].lastWin}”`
+        ? quote
+          ? `“${quote}”`
           : `${heroMeta(game.rivalId).name} cracked their code in ${game.rivalBoard.rows.length} tries. Ready for a rematch?`
         : 'All 10 tries used! Study the revealed code and try again.';
     } else {
