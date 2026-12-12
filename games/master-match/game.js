@@ -37,74 +37,8 @@ document.addEventListener('contextmenu', e => {
   if (document.body.classList.contains('play-session')) e.preventDefault();
 });
 
-// ---------------- Local Web Audio Synthesizer ----------------
-let audioCtx = null;
-let masterGain = null;
-let soundEnabled = true;
-
-function unlockAudio() {
-  if (!soundEnabled) return;
-  try {
-    const AudioCtor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtor) return;
-    if (!audioCtx) {
-      audioCtx = new AudioCtor();
-      masterGain = audioCtx.createGain();
-      masterGain.gain.value = 0.18;
-      masterGain.connect(audioCtx.destination);
-    }
-    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-  } catch { /* Gameplay continues cleanly without audio support. */ }
-}
-
-function tone(fromHz, toHz, duration, type = 'triangle', delay = 0, vol = 0.35) {
-  if (!soundEnabled || audioCtx?.state !== 'running') return;
-  const now = audioCtx.currentTime + delay;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(fromHz, now);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(30, toHz), now + duration);
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(vol, now + 0.008);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-  osc.connect(gain);
-  gain.connect(masterGain);
-  osc.onended = () => { osc.disconnect(); gain.disconnect(); };
-  osc.start(now);
-  osc.stop(now + duration + 0.02);
-}
-
-function playSound(kind, payload = {}) {
-  if (!soundEnabled || audioCtx?.state !== 'running') return;
-  if (kind === 'place') {
-    const base = 320 + (payload.colorId ?? 0) * 55;
-    tone(base, base * 1.35, 0.065, 'triangle', 0, 0.34);
-  } else if (kind === 'remove') {
-    tone(320, 170, 0.07, 'sine', 0, 0.28);
-  } else if (kind === 'duplicateBlocked') {
-    tone(190, 130, 0.11, 'sawtooth', 0, 0.24);
-  } else if (kind === 'rivalPeg') {
-    tone(420 + (payload.slot ?? 0) * 45, 520, 0.05, 'sine', 0, 0.18);
-  } else if (kind === 'guess') {
-    const blues = payload.blue || 0;
-    const whites = payload.white || 0;
-    for (let i = 0; i < blues; i++) tone(587 + i * 75, 660 + i * 75, 0.09, 'triangle', i * 0.065, 0.32);
-    for (let i = 0; i < whites; i++) tone(392, 415, 0.08, 'sine', (blues + i) * 0.065, 0.24);
-    if (blues === 0 && whites === 0) tone(210, 155, 0.16, 'sawtooth', 0, 0.22);
-  } else if (kind === 'win') {
-    [523, 659, 784, 1046].forEach((f, i) => tone(f, f * 1.02, 0.18, 'triangle', i * 0.09, 0.36));
-  } else if (kind === 'lose') {
-    [349, 311, 261, 207].forEach((f, i) => tone(f, f * 0.96, 0.2, 'sawtooth', i * 0.11, 0.24));
-  } else if (kind === 'draw') {
-    [440, 440, 523].forEach((f, i) => tone(f, f, 0.15, 'triangle', i * 0.11, 0.28));
-  } else if (kind === 'start') {
-    [392, 523, 659].forEach((f, i) => tone(f, f, 0.1, 'triangle', i * 0.06, 0.24));
-  }
-}
-
-document.addEventListener('pointerdown', unlockAudio, { capture: true });
-document.addEventListener('keydown', unlockAudio, { capture: true });
+// ---------------- Rival Voice ----------------
+let voiceEnabled = true;
 
 function stopRivalSpeech() {
   window.speechSynthesis?.cancel();
@@ -112,7 +46,7 @@ function stopRivalSpeech() {
 
 function speakRivalLine(text) {
   const speech = window.speechSynthesis;
-  if (!text || !soundEnabled || !speech || !window.SpeechSynthesisUtterance) return;
+  if (!text || !voiceEnabled || !speech || !window.SpeechSynthesisUtterance) return;
 
   const line = new window.SpeechSynthesisUtterance(text);
   line.lang = 'en-US';
@@ -419,13 +353,11 @@ function startMatch() {
 
 $('start-match').onclick = startMatch;
 
-$('sound').onclick = () => {
-  soundEnabled = !soundEnabled;
-  if (masterGain) masterGain.gain.value = soundEnabled ? 0.18 : 0;
-  $('sound').textContent = `Sound: ${soundEnabled ? 'on' : 'off'}`;
-  $('sound').setAttribute('aria-pressed', String(soundEnabled));
-  if (soundEnabled) unlockAudio();
-  else stopRivalSpeech();
+$('rival-voice').onclick = () => {
+  voiceEnabled = !voiceEnabled;
+  $('rival-voice').textContent = `Voice: ${voiceEnabled ? 'on' : 'off'}`;
+  $('rival-voice').setAttribute('aria-pressed', String(voiceEnabled));
+  if (!voiceEnabled) stopRivalSpeech();
   if (game.state === 'playing') focusCanvas();
 };
 
@@ -644,7 +576,6 @@ function rivalVictoryQuote() {
 }
 
 game.onEvent = (type, payload) => {
-  playSound(type, payload);
   if (type === 'start' || type === 'pickSecret') {
     stopRivalSpeech();
     rivalRemark = '';

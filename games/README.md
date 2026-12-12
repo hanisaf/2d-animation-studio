@@ -15,4 +15,8 @@ GitHub Pages branch publishing supports the repository root or `/docs`; it does 
 
 Set the publish directory to `games` with no build command, or upload the contents of `games` to your website’s public folder. Keep each game’s subfolder intact. All links are relative, so the arcade also works under a website subpath.
 
-The existing game bundles are committed and ready to serve. If you edit game source files, rebuild the affected game with `npm run build:game` (Robo Invader), `npm run build:world-champion` (World Champion), `npm run build:family-fighter` (Family Fighter), or `npm run build:master-match` (Master Match) before publishing.
+The existing game bundles are committed and ready to serve. If you edit game source files, rebuild the affected game with `npm run build:game` (Robo Invader), `npm run build:world-champion` (World Champion), `npm run build:family-fighter` (Family Fighter), `npm run build:master-match` (Master Match), or `npm run build:chess` (Chess Club) before publishing.
+
+## Sharing Chess Club
+
+Copy `games/chess/index.html`, `style.css`, and `runtime.js` into the same folder and open `index.html` in a browser. The bundle includes the portrait rig, piece artwork, and chess rules. The arcade link works when the game is in its arcade directory.
