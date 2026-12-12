@@ -15,7 +15,7 @@
 body {
   margin: 0;
   min-height: 100dvh;
-  background: radial-gradient(ellipse at 46% 0, #432a3d, transparent 66%);
+  background: linear-gradient(#2a1f2e, #191420 66%);
 }
 main {
   max-width: 1032px;
@@ -192,7 +192,7 @@ h1 span { color: var(--gold); }
   padding: 11px;
   border: 1px solid #614755;
   border-radius: 6px;
-  background: radial-gradient(ellipse at 90% 48%, #775143, transparent 60%), #392a3d;
+  background: #392a3d;
 }
 .opponent::after {
   content: '';
@@ -213,7 +213,8 @@ h1 span { color: var(--gold); }
   text-transform: uppercase;
   margin-bottom: 6px;
 }
-select { width: 100%; }
+select { width: 100%; min-height: 44px; }
+#strength { margin-top: 10px; }
 .actions { display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px; margin-top: 9px; }
 .actions #restart { background: var(--gold); border-color: #f5d696; color: #2c1824; }
 .actions #restart:hover { background: #ffdc9b; }

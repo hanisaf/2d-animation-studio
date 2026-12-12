@@ -27,6 +27,45 @@ let targets = new Map();
 let activeSquare = 'e2';
 let pendingPromotion = null;
 let replyTimer;
+let opponent;
+const difficulty = document.querySelector('#difficulty');
+difficulty.addEventListener('change', sync);
+
+function workerMain() {
+  const engine = chessEngine();
+  self.onmessage = ({ data }) => {
+    const game = engine.newPosition();
+    for (const move of data.moves) game.move(move);
+    self.postMessage(engine.professorMove(game, data.level));
+  };
+}
+
+function startSearch() {
+  const level = difficulty.value;
+  function fallback() {
+    // Bound main-thread work if the browser blocks blob workers.
+    const move = professorMove(position, level, 200);
+    if (move) commit(move);
+  }
+  let url;
+  try {
+    const source = [chessEngine.toString(), '\n(', workerMain.toString(), ')()'];
+    url = URL.createObjectURL(new Blob(source, { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    opponent = worker;
+    worker.onmessage = ({ data }) => {
+      if (worker === opponent && data) commit(data);
+    };
+    worker.onerror = () => {
+      if (worker === opponent) fallback();
+    };
+    worker.postMessage({ level, moves: played.map(({ from, to, promotion }) => ({ from, to, promotion })) });
+  } catch {
+    fallback();
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+  }
+}
 let outcome = '';
 let inCheck = false;
 
@@ -156,12 +195,10 @@ function sync() {
   renderHistory();
 
   clearTimeout(replyTimer);
-  if (thinking) {
-    replyTimer = setTimeout(() => {
-      const move = professorMove(position);
-      if (move) commit(move);
-    }, 250);
-  }
+  opponent?.terminate();
+  opponent = null;
+  document.querySelector('#strength').hidden = gameMode !== 'solo';
+  if (thinking) replyTimer = setTimeout(startSearch, 250);
 }
 
 function clearSelection() {
