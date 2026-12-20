@@ -16,6 +16,83 @@ const PAL = {
   blue: '#4166B8', green: '#4DA650', orange: '#EE8A2C', sky: '#A9D8E8', rose: '#E27A92', pink: '#F2B8C6',
 };
 
+// Unified Style & FX state (all optional FX default OFF globally; scenes may declare authored defaults via scene({ style, fx })):
+//   style:    'hand-drawn' | 'clay' | 'storybook'  (material rendering of fills, outlines & surface texture)
+//   lighting: boolean                              (directional rim highlight, shade & floor bounce)
+//   shadows:  boolean                              (unified projected floor/table/wall shadows & reflections)
+//   motion:   boolean                              (tapered calligraphic brush strokes, motion trails, smears & spring overshoot)
+const FX = { style: 'hand-drawn', lighting: false, shadows: false, motion: false };
+Object.defineProperties(FX, {
+  m2: { enumerable: false, get() { return !!this.motion; }, set(v) { this.motion = !!v; } },
+  m3: { enumerable: false, get() { return !!(this.lighting || this.shadows); }, set(v) { this.lighting = !!v; this.shadows = !!v; } },
+  clay: { enumerable: false, get() { return this.style === 'clay'; }, set(v) { this.style = v ? 'clay' : 'hand-drawn'; } },
+  storybook: { enumerable: false, get() { return this.style === 'storybook'; }, set(v) { this.style = v ? 'storybook' : 'hand-drawn'; } },
+});
+let _ACTIVE_SCENE = undefined; // bound by paintFrame() so Character/Location views don't inherit a previous scene's flags
+function _normStyle(v) {
+  if (v === 'clay' || v === 'claymation') return 'clay';
+  if (v === 'storybook' || v === 'story' || v === 'gouache') return 'storybook';
+  return 'hand-drawn';
+}
+function setFx(o = {}) {
+  if (o.style != null) FX.style = _normStyle(o.style);
+  else if (o.clay != null) FX.style = o.clay ? 'clay' : 'hand-drawn';
+  else if (o.storybook != null) FX.style = o.storybook ? 'storybook' : 'hand-drawn';
+  if (o.lighting != null) FX.lighting = !!o.lighting;
+  if (o.shadows != null) FX.shadows = !!o.shadows;
+  if (o.lighting == null && o.shadows == null && o.m3 != null) { FX.lighting = !!o.m3; FX.shadows = !!o.m3; }
+  if (o.motion != null) FX.motion = !!o.motion;
+  else if (o.m2 != null) FX.motion = !!o.m2;
+  return { style: FX.style, lighting: FX.lighting, shadows: FX.shadows, motion: FX.motion };
+}
+function fxSceneDefault(key, sc) {
+  const s = sc !== undefined ? sc : (_ACTIVE_SCENE !== undefined ? _ACTIVE_SCENE : (typeof SCENE !== 'undefined' ? SCENE : null));
+  if (!s) return undefined;
+  const styleDef = s.fx?.style != null ? _normStyle(s.fx.style)
+    : (s.style != null ? _normStyle(s.style)
+      : (s.fx?.clay != null ? (s.fx.clay ? 'clay' : 'hand-drawn')
+        : (s.clay != null ? (s.clay ? 'clay' : 'hand-drawn')
+          : (s.fx?.storybook != null ? (s.fx.storybook ? 'storybook' : 'hand-drawn')
+            : (s.storybook != null ? (s.storybook ? 'storybook' : 'hand-drawn') : undefined)))));
+  if (key === 'style') return styleDef;
+  const stylizedDefault = styleDef === 'clay' || styleDef === 'storybook';
+  if (key === 'lighting') {
+    if (s.fx?.lighting != null) return !!s.fx.lighting;
+    if (s.fx?.m3 != null) return !!s.fx.m3;
+    return stylizedDefault ? true : undefined;
+  }
+  if (key === 'shadows') {
+    if (s.fx?.shadows != null) return !!s.fx.shadows;
+    if (s.fx?.m3 != null) return !!s.fx.m3;
+    return stylizedDefault ? true : undefined;
+  }
+  if (key === 'motion') {
+    if (s.fx?.motion != null) return !!s.fx.motion;
+    if (s.fx?.m2 != null) return !!s.fx.m2;
+    return undefined;
+  }
+  return undefined;
+}
+function fxStyle(sc) {
+  const s = sc !== undefined ? sc : (_ACTIVE_SCENE !== undefined ? _ACTIVE_SCENE : (typeof SCENE !== 'undefined' ? SCENE : null));
+  if (s?._fxOverride?.style != null) return _normStyle(s._fxOverride.style);
+  if (s && s._clayOverride != null) return s._clayOverride ? 'clay' : 'hand-drawn';
+  const def = fxSceneDefault('style', s);
+  if (def !== undefined) return def;
+  return _normStyle(FX.style);
+}
+function fxEnabled(key, sc) {
+  const s = sc !== undefined ? sc : (_ACTIVE_SCENE !== undefined ? _ACTIVE_SCENE : (typeof SCENE !== 'undefined' ? SCENE : null));
+  if (key === 'clay') return fxStyle(s) === 'clay';
+  if (key === 'storybook') return fxStyle(s) === 'storybook';
+  if (key === 'm2') return fxEnabled('motion', s);
+  if (key === 'm3') return fxEnabled('lighting', s) || fxEnabled('shadows', s);
+  if (s?._fxOverride && s._fxOverride[key] != null) return !!s._fxOverride[key];
+  const def = fxSceneDefault(key, s);
+  if (def !== undefined) return !!def;
+  return !!FX[key];
+}
+
 // ---------- math ----------
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const lerp = (a, b, x) => a + (b - a) * x;
@@ -32,6 +109,14 @@ const mixPt = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
 // damped "boing" after an impulse at t0: 0 before, 1 at t0, oscillates and dies away
 const boing = (t, t0, freq = 3, decay = 5) => t < t0 ? 0 : Math.exp(-(t - t0) * decay) * Math.cos((t - t0) * freq * TAU);
 const kick = (t, t0, decay = 6) => t < t0 ? 0 : Math.exp(-(t - t0) * decay);   // 1 at t0, decays
+// Damped spring transition 0 → 1 starting at t0 (overshoots when damp < 1; falls back to smooth ease when motion FX is off).
+function spring(t, t0, { freq = 2.6, damp = .45 } = {}) {
+  const dt = t - t0;
+  if (dt <= 0) return 0;
+  if (!fxEnabled('motion')) return ease(clamp(dt / .35));
+  const w = freq * TAU, z = clamp(damp, .05, .99), wd = w * Math.sqrt(1 - z * z);
+  return 1 - Math.exp(-z * w * dt) * (Math.cos(wd * dt) + (z * w / wd) * Math.sin(wd * dt));
+}
 // keyframes: kf(t, [[t0, v0], [t1, v1], ...], easeFn). Values may be numbers or arrays of numbers.
 function kf(t, keys, e = ease) {
   if (t <= keys[0][0]) return keys[0][1];
@@ -43,11 +128,25 @@ function kf(t, keys, e = ease) {
   }
   return keys[keys.length - 1][1];
 }
-function mixCol(a, b, k) {
-  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), c = i => Math.round(lerp((pa >> i) & 255, (pb >> i) & 255, clamp(k)));
-  return '#' + ((1 << 24) + (c(16) << 16) + (c(8) << 8) + c(0)).toString(16).slice(1);
+const _HEX_CACHE = new Map();
+function _parseHex(hex) {
+  let p = _HEX_CACHE.get(hex);
+  if (p === undefined) {
+    let s = hex.charCodeAt(0) === 35 ? hex.slice(1) : hex;
+    if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    p = parseInt(s, 16);
+    _HEX_CACHE.set(hex, p);
+  }
+  return p;
 }
-const rgba = (hex, a) => { const p = parseInt(hex.slice(1), 16); return `rgba(${p >> 16 & 255},${p >> 8 & 255},${p & 255},${a})`; };
+function mixCol(a, b, k) {
+  const pa = _parseHex(a), pb = _parseHex(b), kk = clamp(k);
+  const r = Math.round(lerp((pa >> 16) & 255, (pb >> 16) & 255, kk));
+  const g = Math.round(lerp((pa >> 8) & 255, (pb >> 8) & 255, kk));
+  const bl = Math.round(lerp(pa & 255, pb & 255, kk));
+  return '#' + ((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1);
+}
+const rgba = (hex, a) => { const p = _parseHex(hex); return `rgba(${p >> 16 & 255},${p >> 8 & 255},${p & 255},${a})`; };
 
 // ---------- beat (no soundtrack yet: scenes pick a tempo so hits land on a grid; swap in the song's BPM later) ----------
 let BPM = 100, BEAT_OFF = 0;
@@ -57,17 +156,204 @@ const pulse = (t, k = 6) => Math.exp(-frac(beatPos(t)) * k);      // 1 on each b
 // ---------- seeded jitter ("boil") ----------
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 let _rnd = mulberry(1);
+function _seedHash(s) {
+  if (typeof s === 'number') return Math.imul(s | 0, 2654435761) | 0;
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h | 0;
+}
 function boilSeed(t) { _rnd = mulberry(1000 + Math.floor(t * BOIL + 1e-6)); }
 const jit = a => (_rnd() * 2 - 1) * a;
 let JIT = 0;                                                      // current boil amplitude in SCREEN px (0 = rock steady)
-function withBoil(px, fn) { const o = JIT; JIT = px; try { return fn(); } finally { JIT = o; } }
-function pxScale() { const m = X.getTransform(); return Math.hypot(m.a, m.b) || 1; }
+let CLAY_STYLE = null;                                            // active per-part clay shader config (set by withClayStyle)
+// Optional `seed` isolates this block's boil stream so objects appearing earlier cannot shift its jitter.
+function withBoil(px, fn, seed) {
+  const o = JIT, scoped = seed != null, r = scoped ? _rnd : null;
+  JIT = CLAY_STYLE ? px * (CLAY_STYLE.boilScale ?? .14) : px;
+  if (scoped) _rnd = mulberry((1000 + Math.floor(T * BOIL + 1e-6)) ^ _seedHash(seed));
+  try { return fn(); } finally { JIT = o; if (scoped) _rnd = r; }
+}
+// Zero-allocation affine transform tracker attached once per CanvasRenderingContext2D.
+// Mirrors [a, b, c, d, e, f] + cached pxScale across save/restore/translate/scale/rotate/transform/setTransform/resetTransform
+// so pxScale() and toPx() never allocate DOMMatrix objects via X.getTransform().
+const _MTRACK = Symbol('mtrack');
+function _trackCtx(ctx) {
+  if (!ctx || ctx[_MTRACK] || typeof ctx.getSvg === 'function' || typeof ctx.save !== 'function') return ctx;
+  const st = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, sc: 1, stack: new Float64Array(7 * 64), sp: 0 };
+  ctx[_MTRACK] = st;
+  const _save = ctx.save.bind(ctx);
+  const _restore = ctx.restore.bind(ctx);
+  const _translate = ctx.translate.bind(ctx);
+  const _scale = ctx.scale.bind(ctx);
+  const _rotate = ctx.rotate.bind(ctx);
+  const _transform = ctx.transform.bind(ctx);
+  const _setTransform = ctx.setTransform.bind(ctx);
+  const _resetTransform = typeof ctx.resetTransform === 'function' ? ctx.resetTransform.bind(ctx) : null;
+  ctx.save = function () {
+    if (st.sp + 7 > st.stack.length) {
+      const next = new Float64Array(st.stack.length * 2);
+      next.set(st.stack);
+      st.stack = next;
+    }
+    const s = st.stack; let i = st.sp;
+    s[i++] = st.a; s[i++] = st.b; s[i++] = st.c; s[i++] = st.d; s[i++] = st.e; s[i++] = st.f; s[i++] = st.sc;
+    st.sp = i;
+    return _save();
+  };
+  ctx.restore = function () {
+    if (st.sp >= 7) {
+      const s = st.stack; let i = st.sp;
+      st.sc = s[--i]; st.f = s[--i]; st.e = s[--i]; st.d = s[--i]; st.c = s[--i]; st.b = s[--i]; st.a = s[--i];
+      st.sp = i;
+    }
+    return _restore();
+  };
+  ctx.translate = function (x, y) {
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      st.e += st.a * x + st.c * y;
+      st.f += st.b * x + st.d * y;
+    }
+    return _translate(x, y);
+  };
+  ctx.scale = function (x, y) {
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      st.a *= x; st.b *= x; st.c *= y; st.d *= y; st.sc = -1;
+    }
+    return _scale(x, y);
+  };
+  ctx.rotate = function (r) {
+    if (Number.isFinite(r)) {
+      const cs = Math.cos(r), sn = Math.sin(r);
+      const na = st.a * cs + st.c * sn, nb = st.b * cs + st.d * sn;
+      st.c = st.c * cs - st.a * sn; st.d = st.d * cs - st.b * sn;
+      st.a = na; st.b = nb; st.sc = -1;
+    }
+    return _rotate(r);
+  };
+  ctx.transform = function (a, b, c, d, e, f) {
+    if (Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c) && Number.isFinite(d) && Number.isFinite(e) && Number.isFinite(f)) {
+      const na = st.a * a + st.c * b, nb = st.b * a + st.d * b;
+      const nc = st.a * c + st.c * d, nd = st.b * c + st.d * d;
+      st.e += st.a * e + st.c * f; st.f += st.b * e + st.d * f;
+      st.a = na; st.b = nb; st.c = nc; st.d = nd; st.sc = -1;
+    }
+    return _transform(a, b, c, d, e, f);
+  };
+  ctx.setTransform = function (a, b, c, d, e, f) {
+    if (typeof a === 'object' && a !== null) {
+      st.a = a.a ?? 1; st.b = a.b ?? 0; st.c = a.c ?? 0; st.d = a.d ?? 1; st.e = a.e ?? 0; st.f = a.f ?? 0;
+      st.sc = -1;
+      return _setTransform(a);
+    }
+    if (arguments.length === 0) {
+      st.a = 1; st.b = 0; st.c = 0; st.d = 1; st.e = 0; st.f = 0; st.sc = 1;
+      return _setTransform();
+    }
+    if (Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c) && Number.isFinite(d) && Number.isFinite(e) && Number.isFinite(f)) {
+      st.a = a; st.b = b; st.c = c; st.d = d; st.e = e; st.f = f; st.sc = -1;
+    }
+    return _setTransform(a, b, c, d, e, f);
+  };
+  if (_resetTransform) {
+    ctx.resetTransform = function () {
+      st.a = 1; st.b = 0; st.c = 0; st.d = 1; st.e = 0; st.f = 0; st.sc = 1;
+      return _resetTransform();
+    };
+  }
+  if (typeof ctx.getTransform === 'function') {
+    const m = ctx.getTransform();
+    st.a = m.a; st.b = m.b; st.c = m.c; st.d = m.d; st.e = m.e; st.f = m.f; st.sc = -1;
+  }
+  return ctx;
+}
+function pxScale() {
+  const st = X && X[_MTRACK];
+  if (st) {
+    if (st.sc < 0) st.sc = Math.hypot(st.a, st.b) || 1;
+    return st.sc;
+  }
+  const m = X.getTransform(); return Math.hypot(m.a, m.b) || 1;
+}
 
 // ---------- paths ----------
+let _bbX0 = 0, _bbY0 = 0, _bbX1 = 0, _bbY1 = 0;
+const _CLAY_COL_META = new Map();
+function _clayColInfo(c) {
+  if (typeof c !== 'string' || c.charCodeAt(0) !== 35) return null;
+  let info = _CLAY_COL_META.get(c);
+  if (info !== undefined) return info;
+  const len = c.length;
+  if (len !== 4 && len !== 7) { _CLAY_COL_META.set(c, null); return null; }
+  for (let i = 1; i < len; i++) {
+    const ch = c.charCodeAt(i);
+    if (!((ch >= 48 && ch <= 57) || (ch >= 65 && ch <= 70) || (ch >= 97 && ch <= 102))) {
+      _CLAY_COL_META.set(c, null); return null;
+    }
+  }
+  const p = _parseHex(c), r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+  const lum = r * .299 + g * .587 + b * .114;
+  const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+  info = { hex: c, lum, darkInk: lum < 66 && chroma < 42 };
+  _CLAY_COL_META.set(c, info);
+  return info;
+}
+function withClayStyle(cfg, fn) {
+  if (typeof cfg === 'function') { fn = cfg; cfg = null; }
+  if (cfg === false || _isVectorCtx()) {
+    const prev = CLAY_STYLE; CLAY_STYLE = null;
+    try { return fn(); } finally { CLAY_STYLE = prev; }
+  }
+  const src = cfg || LIGHT || {};
+  const dir = src.dir || [-.65, -.76], dl = Math.hypot(dir[0], dir[1]) || 1;
+  const prev = CLAY_STYLE;
+  CLAY_STYLE = {
+    lx: dir[0] / dl,
+    ly: dir[1] / dl,
+    hiCol: src.hiCol || '#FFF8EE',
+    hiAmt: src.hiAmt ?? .11,
+    shCol: src.shCol || '#25121F',
+    shAmt: src.shAmt ?? .13,
+    seamAmt: src.seamAmt ?? .42,
+    partShadow: src.partShadow !== false,
+    boilScale: src.boilScale ?? .14,
+    suppressFloorOval: src.suppressFloorOval,
+  };
+  try { return fn(); } finally { CLAY_STYLE = prev; }
+}
+let STORYBOOK_STYLE = null;
+function withStorybookStyle(cfg, fn) {
+  if (typeof cfg === 'function') { fn = cfg; cfg = null; }
+  if (cfg === false || _isVectorCtx()) {
+    const prev = STORYBOOK_STYLE; STORYBOOK_STYLE = null;
+    try { return fn(); } finally { STORYBOOK_STYLE = prev; }
+  }
+  const src = cfg || LIGHT || {};
+  const dir = src.dir || [-.65, -.76], dl = Math.hypot(dir[0], dir[1]) || 1;
+  const prev = STORYBOOK_STYLE;
+  STORYBOOK_STYLE = {
+    lx: dir[0] / dl,
+    ly: dir[1] / dl,
+    hiCol: src.hiCol || '#FFF7E4',
+    hiAmt: src.hiAmt ?? .14,
+    shCol: src.shCol || '#54293F',
+    shAmt: src.shAmt ?? .12,
+    inkCol: src.inkCol || '#4B2B3A',
+    hatchAlpha: src.hatchAlpha ?? .20,
+    doubleContour: src.doubleContour !== false,
+  };
+  try { return fn(); } finally { STORYBOOK_STYLE = prev; }
+}
 // smooth: false = straight segments, true (or 0..1 tension) = Catmull-Rom curve through the points.
 function tracePath(pts, closed = true, smooth = false) {
   const n = pts.length; if (!n) return;
   if (JIT) { const a = JIT / pxScale(); pts = pts.map(p => [p[0] + jit(a), p[1] + jit(a)]); }
+  let x0 = pts[0][0], y0 = pts[0][1], x1 = x0, y1 = y0;
+  for (let i = 1; i < n; i++) {
+    const px = pts[i][0], py = pts[i][1];
+    if (px < x0) x0 = px; else if (px > x1) x1 = px;
+    if (py < y0) y0 = py; else if (py > y1) y1 = py;
+  }
+  _bbX0 = x0; _bbY0 = y0; _bbX1 = x1; _bbY1 = y1;
   X.beginPath();
   if (!smooth || n < 3) {
     X.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < n; i++) X.lineTo(pts[i][0], pts[i][1]);
@@ -82,25 +368,309 @@ function tracePath(pts, closed = true, smooth = false) {
   }
   if (closed) X.closePath();
 }
+function _paintClayPath(o, cs) {
+  X.save();
+  if (o.alpha != null) X.globalAlpha *= o.alpha;
+  const sc = pxScale(), bw = _bbX1 - _bbX0, bh = _bbY1 - _bbY0, spanPx = Math.max(bw, bh) * sc;
+  let nlx = cs.lx, nly = cs.ly;
+  const st = X[_MTRACK];
+  if (st) {
+    const det = st.a * st.d - st.b * st.c;
+    if (Math.abs(det) > 1e-8) {
+      const ux = (st.d * cs.lx - st.c * cs.ly) / det, uy = (-st.b * cs.lx + st.a * cs.ly) / det;
+      const ul = Math.hypot(ux, uy) || 1;
+      nlx = ux / ul; nly = uy / ul;
+    }
+  }
+  const cx = (_bbX0 + _bbX1) * .5, cy = (_bbY0 + _bbY1) * .5;
+  const rx = Math.max(bw, bh * .38, .02) * .56, ry = Math.max(bh, bw * .38, .02) * .56;
+  const fillInfo = o.fill ? _clayColInfo(o.fill) : null;
+  if (o.fill) {
+    if (fillInfo && spanPx >= 5) {
+      const g = X.createLinearGradient(cx + nlx * rx, cy + nly * ry, cx - nlx * rx, cy - nly * ry);
+      g.addColorStop(0, mixCol(o.fill, cs.hiCol, fillInfo.lum < 35 ? .10 : cs.hiAmt));
+      g.addColorStop(.50, o.fill);
+      g.addColorStop(1, mixCol(o.fill, cs.shCol, cs.shAmt));
+      X.fillStyle = g;
+    } else {
+      X.fillStyle = o.fill;
+    }
+    if (cs.partShadow && o.stroke !== null && spanPx >= 7) {
+      X.shadowColor = 'rgba(32,16,26,0.15)';
+      X.shadowBlur = clamp(spanPx * .05, 1.5, 4.0);
+      X.shadowOffsetX = -cs.lx * 1.3;
+      X.shadowOffsetY = -cs.ly * 1.6;
+    }
+    X.fill(o.rule || 'nonzero');
+    if (X.shadowBlur > 0) {
+      X.shadowColor = 'rgba(0,0,0,0)'; X.shadowBlur = 0; X.shadowOffsetX = 0; X.shadowOffsetY = 0;
+    }
+  }
+  if (o.stroke !== null) {
+    const rawS = o.stroke || PAL.ink, sInfo = _clayColInfo(rawS);
+    const baseLw = o.lwPx != null ? o.lwPx / sc : (o.lw ?? 2.2 / sc);
+    const lwScreen = baseLw * sc;
+    X.lineJoin = 'round'; X.lineCap = o.cap || 'round';
+    if (o.dash) X.setLineDash(o.lwPx != null ? o.dash.map(d => d / sc) : o.dash);
+    if (o.fill) {
+      // Sculpted clay crevice seam on dark-ink borders; preserve explicit colored borders (e.g. gold/cream trim).
+      if (!o.stroke || sInfo?.darkInk) {
+        X.strokeStyle = fillInfo ? rgba(mixCol(o.fill, '#22101C', cs.seamAmt), .46) : 'rgba(42,22,32,0.32)';
+        X.lineWidth = baseLw * .60;
+      } else {
+        X.strokeStyle = rawS;
+        X.lineWidth = baseLw;
+      }
+      X.stroke();
+    } else if (sInfo?.darkInk && lwScreen >= 6.5) {
+      // Thick dark ink underlay of a two-pass IK limb/tube -> soft recessed clay separation shadow.
+      X.strokeStyle = 'rgba(42,22,32,0.28)';
+      X.lineWidth = baseLw * .9;
+      if (cs.partShadow) {
+        X.shadowColor = 'rgba(28,14,22,0.15)';
+        X.shadowBlur = 2.8;
+        X.shadowOffsetX = -cs.lx * 1.2;
+        X.shadowOffsetY = -cs.ly * 1.6;
+      }
+      X.stroke();
+    } else if (sInfo && !sInfo.darkInk && lwScreen >= 4.2) {
+      // Colored cylinder limb/post -> subtle 3D clay cylinder shading across the stroke span.
+      const nr = Math.max(rx, baseLw * .65), nry = Math.max(ry, baseLw * .65);
+      const g = X.createLinearGradient(cx + nlx * nr, cy + nly * nry, cx - nlx * nr, cy - nly * nry);
+      g.addColorStop(0, mixCol(rawS, cs.hiCol, cs.hiAmt));
+      g.addColorStop(.5, rawS);
+      g.addColorStop(1, mixCol(rawS, cs.shCol, cs.shAmt));
+      X.strokeStyle = g;
+      X.lineWidth = baseLw;
+      X.stroke();
+    } else {
+      // Thin facial/detail stroke (brows, happy eyes, mouths, seams) -> sculpted tool groove with subtle bevel catch.
+      X.strokeStyle = sInfo?.darkInk ? 'rgba(54,28,38,0.88)' : rawS;
+      X.lineWidth = baseLw;
+      X.shadowColor = 'rgba(255,248,236,0.30)';
+      X.shadowBlur = 1;
+      X.shadowOffsetX = -cs.lx * .85;
+      X.shadowOffsetY = -cs.ly * .85;
+      X.stroke();
+    }
+    if (o.dash) X.setLineDash([]);
+  }
+  X.restore();
+}
+function _paintStorybookPath(o, sb) {
+  X.save();
+  if (o.alpha != null) X.globalAlpha *= o.alpha;
+  const sc = pxScale(), bw = _bbX1 - _bbX0, bh = _bbY1 - _bbY0, spanPx = Math.max(bw, bh) * sc;
+  let nlx = sb.lx, nly = sb.ly;
+  const st = X[_MTRACK];
+  if (st) {
+    const det = st.a * st.d - st.b * st.c;
+    if (Math.abs(det) > 1e-8) {
+      const ux = (st.d * sb.lx - st.c * sb.ly) / det, uy = (-st.b * sb.lx + st.a * sb.ly) / det;
+      const ul = Math.hypot(ux, uy) || 1;
+      nlx = ux / ul; nly = uy / ul;
+    }
+  }
+  const cx = (_bbX0 + _bbX1) * .5, cy = (_bbY0 + _bbY1) * .5;
+  const rx = Math.max(bw, bh * .38, .02) * .56, ry = Math.max(bh, bw * .38, .02) * .56;
+  const fillInfo = o.fill ? _clayColInfo(o.fill) : null;
+  if (o.fill) {
+    if (fillInfo && spanPx >= 6) {
+      const base = mixCol(o.fill, '#FBF1DF', .05);
+      const g = X.createLinearGradient(cx + nlx * rx, cy + nly * ry, cx - nlx * rx, cy - nly * ry);
+      g.addColorStop(0, mixCol(base, sb.hiCol, fillInfo.lum < 38 ? .10 : sb.hiAmt));
+      g.addColorStop(.52, base);
+      g.addColorStop(1, mixCol(base, sb.shCol, sb.shAmt));
+      X.fillStyle = g;
+    } else {
+      X.fillStyle = o.fill;
+    }
+    X.fill(o.rule || 'nonzero');
+    // Dry-brush colored-pencil tooth overlaid directly inside background/set paths
+    // (characters inside renderActor() receive body-locked screen-space _applyStorybookTexture() instead).
+    if (!_inActorPass && spanPx >= 16 && sb.hatchAlpha > 0) {
+      const pat = _getStorybookPattern(X);
+      if (pat) {
+        X.save();
+        X.globalAlpha *= sb.hatchAlpha;
+        X.fillStyle = pat;
+        X.fill(o.rule || 'nonzero');
+        X.restore();
+      }
+    }
+  }
+  if (o.stroke !== null) {
+    const rawS = o.stroke || PAL.ink, sInfo = _clayColInfo(rawS);
+    const baseLw = o.lwPx != null ? o.lwPx / sc : (o.lw ?? 2.2 / sc);
+    const lwScreen = baseLw * sc;
+    X.lineJoin = 'round'; X.lineCap = o.cap || 'round';
+    if (o.dash) X.setLineDash(o.lwPx != null ? o.dash.map(d => d / sc) : o.dash);
+    if (!o.fill && sInfo && !sInfo.darkInk && lwScreen >= 4.5) {
+      const base = mixCol(rawS, '#FBF1DF', .05);
+      const nr = Math.max(rx, baseLw * .65), nry = Math.max(ry, baseLw * .65);
+      const g = X.createLinearGradient(cx + nlx * nr, cy + nly * nry, cx - nlx * nr, cy - nly * nry);
+      g.addColorStop(0, mixCol(base, sb.hiCol, sb.hiAmt));
+      g.addColorStop(.52, base);
+      g.addColorStop(1, mixCol(base, sb.shCol, sb.shAmt));
+      X.strokeStyle = g;
+      X.lineWidth = baseLw;
+      X.stroke();
+    } else {
+      const isDark = !o.stroke || sInfo?.darkInk;
+      X.strokeStyle = isDark ? rgba(sb.inkCol, .88) : rawS;
+      X.lineWidth = isDark ? baseLw * .94 : baseLw;
+      X.stroke();
+      // Signature warm colored-pencil sketchy second pass on filled shapes.
+      if (sb.doubleContour && o.fill && isDark && spanPx >= 10) {
+        X.save();
+        X.globalAlpha *= .28;
+        X.translate(1.05 / sc, .85 / sc);
+        X.lineWidth = baseLw * .58;
+        X.stroke();
+        X.restore();
+      }
+    }
+    if (o.dash) X.setLineDash([]);
+  }
+  X.restore();
+}
 // Fill and/or stroke the current path. o: fill, stroke (default ink; null = none), lw (local units) or lwPx (screen px), alpha, dash.
 function paintPath(o) {
+  if (CLAY_STYLE && !_isVectorCtx()) return _paintClayPath(o, CLAY_STYLE);
+  if (STORYBOOK_STYLE && !_isVectorCtx()) return _paintStorybookPath(o, STORYBOOK_STYLE);
   const a = o.alpha;
   if (a != null) { X.save(); X.globalAlpha *= a; }
   if (o.fill) { X.fillStyle = o.fill; X.fill(o.rule || 'nonzero'); }
   if (o.stroke !== null) {
     X.strokeStyle = o.stroke || PAL.ink; X.lineJoin = 'round'; X.lineCap = o.cap || 'round';
-    X.lineWidth = o.lwPx != null ? o.lwPx / pxScale() : (o.lw ?? 2.2 / pxScale());
-    if (o.dash) X.setLineDash(o.dash.map(d => d / (o.lwPx != null ? pxScale() : 1)));
+    const sc = (o.lwPx != null || o.lw == null) ? pxScale() : 1;
+    X.lineWidth = o.lwPx != null ? o.lwPx / sc : (o.lw ?? 2.2 / sc);
+    if (o.dash) X.setLineDash(o.lwPx != null ? o.dash.map(d => d / sc) : o.dash);
     X.stroke();
     if (o.dash) X.setLineDash([]);
   }
   if (a != null) X.restore();
 }
 function shape(pts, o = {}) { if (!pts || pts.length < 2) return; tracePath(pts, o.closed !== false, o.smooth ?? false); paintPath(o); }
-function line(pts, o = {}) { if (!pts || pts.length < 2) return; tracePath(pts, false, o.smooth ?? false); paintPath({ ...o, fill: null, stroke: o.stroke ?? o.col ?? PAL.ink }); }
+function line(pts, o = {}) {
+  if (!pts || pts.length < 2) return;
+  if (!o.noTaper && !o.dash && !CLAY_STYLE && !_isVectorCtx() && fxEnabled('motion') && !line._inTaper) {
+    const sc = pxScale();
+    const lwPx = o.lwPx != null ? o.lwPx : ((o.lw ?? 2.2 / sc) * sc);
+    // Global calligraphic taper for hand-drawn ink detail lines (skip hairlines and thick limb fills).
+    if (lwPx >= 1.4 && lwPx <= 8.5) {
+      const tPts = pts.length === 2
+        ? [pts[0], [(pts[0][0] + pts[1][0]) * .5, (pts[0][1] + pts[1][1]) * .5], pts[1]]
+        : pts;
+      line._inTaper = true;
+      try {
+        return taperStroke(tPts, {
+          fill: o.stroke ?? o.col ?? PAL.ink,
+          w0: lwPx * .38, wMid: lwPx * 1.20, w1: lwPx * .38,
+          lwPx, smooth: o.smooth, alpha: o.alpha,
+        });
+      } finally { line._inTaper = false; }
+    }
+  }
+  tracePath(pts, false, o.smooth ?? false);
+  paintPath({ ...o, fill: null, stroke: o.stroke ?? o.col ?? PAL.ink });
+}
+// Sample a Catmull-Rom curve into a polyline (for variable-width strokes and motion smears).
+function sampleCurve(pts, smooth = true, segs = 7) {
+  const n = pts.length;
+  if (!smooth || n < 3) return pts;
+  const k = smooth === true ? 1 : smooth, P = i => pts[clamp(i, 0, n - 1)], out = [pts[0]];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6 * k, c1y = p1[1] + (p2[1] - p0[1]) / 6 * k;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6 * k, c2y = p2[1] - (p3[1] - p1[1]) / 6 * k;
+    for (let s = 1; s <= segs; s++) {
+      const u = s / segs, v = 1 - u;
+      out.push([
+        v * v * v * p1[0] + 3 * v * v * u * c1x + 3 * v * u * u * c2x + u * u * u * p2[0],
+        v * v * v * p1[1] + 3 * v * v * u * c1y + 3 * v * u * u * c2y + u * u * u * p2[1],
+      ]);
+    }
+  }
+  return out;
+}
+// Variable-width tapered brush stroke (emits a pure vector polygon; SVG-export safe).
+// Falls back to a uniform stroke via line() when Brush & motion is disabled.
+// o: { w0, w1, wMid, lwPx, profile, fill, col, stroke, lw, outlinePx, smooth, segs, alpha }
+function taperStroke(pts, o = {}) {
+  if (!pts || pts.length < 2) return;
+  if (!fxEnabled('motion')) {
+    return line(pts, {
+      stroke: o.fill ?? o.col ?? PAL.ink,
+      lwPx: o.lwPx,
+      lw: o.lwPx != null ? undefined : ((o.wMid ?? Math.max(o.w0 ?? 0, o.w1 ?? 0)) || 2.5),
+      smooth: o.smooth, alpha: o.alpha, noTaper: true,
+    });
+  }
+  const sc = pxScale();
+  if (JIT) { const a = JIT / sc; pts = pts.map(p => [p[0] + jit(a), p[1] + jit(a)]); }
+  const raw = o.smooth ? sampleCurve(pts, o.smooth, o.segs ?? 7) : pts;
+  const ps = [raw[0]];
+  for (let i = 1; i < raw.length; i++) {
+    if (Math.hypot(raw[i][0] - ps[ps.length - 1][0], raw[i][1] - ps[ps.length - 1][1]) > 1e-4) ps.push(raw[i]);
+  }
+  if (ps.length < 2) return;
+  const lens = [0];
+  for (let i = 1; i < ps.length; i++) lens.push(lens[i - 1] + Math.hypot(ps[i][0] - ps[i - 1][0], ps[i][1] - ps[i - 1][1]));
+  const total = lens[lens.length - 1] || 1, unit = o.lwPx != null ? 1 / sc : 1;
+  const w0 = (o.w0 ?? (o.lwPx != null ? o.lwPx * .2 : .12)) * unit;
+  const w1 = (o.w1 ?? (o.lwPx != null ? o.lwPx * .2 : .12)) * unit;
+  const wMid = o.wMid != null ? o.wMid * unit : (o.lwPx != null ? o.lwPx * unit : Math.max(w0, w1));
+  const widthAt = o.profile
+    ? u => Math.max(0, o.profile(u) * unit)
+    : u => (o.wMid != null || (o.w0 == null && o.w1 == null))
+      ? (u < .5 ? lerp(w0, wMid, ease(u * 2)) : lerp(wMid, w1, ease((u - .5) * 2)))
+      : lerp(w0, w1, u);
+  const L = [], R = [];
+  for (let i = 0; i < ps.length; i++) {
+    const a = ps[Math.max(0, i - 1)], b = ps[Math.min(ps.length - 1, i + 1)];
+    let tx = b[0] - a[0], ty = b[1] - a[1], d = Math.hypot(tx, ty) || 1;
+    tx /= d; ty /= d;
+    const nx = -ty, ny = tx, r = widthAt(lens[i] / total) * .5;
+    L.push([ps[i][0] + nx * r, ps[i][1] + ny * r]);
+    R.push([ps[i][0] - nx * r, ps[i][1] - ny * r]);
+  }
+  withBoil(0, () => shape([...L, ...R.reverse()], {
+    fill: o.fill ?? o.col ?? PAL.ink, stroke: o.stroke ?? null,
+    lw: o.lw, lwPx: o.outlinePx, alpha: o.alpha, closed: true, smooth: false,
+  }));
+}
+// Motion trail: replays fn(t - i*dt, frac) at previous sub-frame times with decaying alpha, then paints fn(t, 0).
+function trail(t, fn, o = {}) {
+  if (!fxEnabled('motion')) return o.drawCurrent === false ? undefined : fn(t, 0);
+  const steps = o.steps ?? 4, dt = o.dt ?? .022, maxA = o.alpha ?? .32, fade = o.fade ?? 1.4;
+  const savedT = T;
+  for (let i = steps; i >= 1; i--) {
+    const f = 1 - (i - 1) / steps, a = maxA * Math.pow(f, fade);
+    if (a <= .01) continue;
+    const ov = OVERLAYS.length;
+    T = t - i * dt;
+    X.save(); X.globalAlpha *= a;
+    try { fn(T, i / steps); } finally { X.restore(); OVERLAYS.length = ov; T = savedT; }
+  }
+  return o.drawCurrent === false ? undefined : fn(t, 0);
+}
+// Swept motion-blur smear connecting two polylines (current and previous positions).
+function smear(ptsNow, ptsPrev, o = {}) {
+  if (!fxEnabled('motion') || !ptsNow?.length || !ptsPrev?.length) return;
+  shape([...ptsNow, ...[...ptsPrev].reverse()], { fill: o.fill ?? 'rgba(255,255,255,.35)', stroke: o.stroke ?? null, smooth: o.smooth ?? .35, alpha: o.alpha });
+}
+let _SUPPRESS_FLOOR_OVAL = null;
 function ellipse(cx, cy, rx, ry, o = {}) {
   if (rx <= 0 || ry <= 0) return;
+  // When unified projected shadows render a floor cast shadow, skip a rig's built-in flat floor oval
+  // so characters never get double shadows in either Hand-Drawn or Claymation mode.
+  if (_SUPPRESS_FLOOR_OVAL != null && o.stroke === null && typeof o.fill === 'string' && o.fill.startsWith('rgba(') && ry < rx * .36) {
+    const [, py] = toPx(cx, cy);
+    if (Math.abs(py - _SUPPRESS_FLOOR_OVAL) < Math.max(18, pxScale() * 1.6)) return;
+  }
   const j = JIT ? JIT / pxScale() : 0;
+  _bbX0 = cx - rx; _bbY0 = cy - ry; _bbX1 = cx + rx; _bbY1 = cy + ry;
   X.beginPath(); X.ellipse(cx + jit(j * .5), cy + jit(j * .5), Math.max(.01, rx + jit(j * .5)), Math.max(.01, ry + jit(j * .5)), o.rot || 0, 0, TAU);
   paintPath(o);
 }
@@ -138,7 +708,11 @@ function ik2(s, t, a, b, pref) {
   return { joint: sc(j1) >= sc(j2) ? j1 : j2, end: [s[0] + dx, s[1] + dy] };
 }
 // Local point → screen px under the current transform (use it to hand anchors back to the scene).
-function toPx(x, y) { const m = X.getTransform(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; }
+function toPx(x, y) {
+  const st = X && X[_MTRACK];
+  if (st) return [st.a * x + st.c * y + st.e, st.b * x + st.d * y + st.f];
+  const m = X.getTransform(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+}
 
 // ---------- 2D camera (screen-level zoom / roll / shake on top of whatever the shot paints) ----------
 let CAM = null;
@@ -154,7 +728,10 @@ const shakeXY = (t, amt) => { const f = Math.floor(t * 24); return [(hash(f * 1.
 
 // ---------- overlays: text and bubbles are queued and painted last, in screen space, above everything ----------
 let OVERLAYS = [];
-const overlay = fn => OVERLAYS.push(fn);
+function overlay(fn) {
+  const cs = CLAY_STYLE;
+  OVERLAYS.push(cs ? () => { const prev = CLAY_STYLE; CLAY_STYLE = cs; try { fn(); } finally { CLAY_STYLE = prev; } } : fn);
+}
 function flushOverlays() { const q = OVERLAYS; OVERLAYS = []; X.save(); X.setTransform(1, 0, 0, 1, 0, 0); q.forEach(fn => fn()); X.restore(); }
 
 const FONT_SFX = '"Luckiest Guy", "Chalkboard SE", "Marker Felt", cursive';
@@ -186,28 +763,787 @@ function iris(cx, cy, r, col = '#140C12') {
   });
 }
 
-// ---------- layers (depth of field, colour grading) ----------
-// Paint fn() into an offscreen layer, then composite it with a CSS filter, e.g. layer(() => room(), { blur: 3 }) for a
-// soft background that makes characters pop. filter: any extra CSS filter string ('saturate(.9) brightness(1.03)').
+// ---------- layers (depth of field, bloom, lighting, cast shadows, colour grading) ----------
+// Paint fn() into an offscreen layer, then composite it with a CSS filter, blend mode, or downscaled blur.
+// o: { blur, filter, composite, alpha, scale (auto ramps from 1 to 0.5 over blur 0.5–1.5) }
+const _blurScale = blur => 1 - .5 * ease(blur - .5);
 const _layers = [];
 let _layerDepth = 0;
+let _probe = null;
+const _isVectorCtx = () => !X || typeof X.getSvg === 'function' || X === _probe;
+function _getLayer(depth, w = W, h = H) {
+  let cv = _layers[depth];
+  if (!cv) cv = _layers[depth] = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  else if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; if (cv._ctx?.[_MTRACK]) cv._ctx[_MTRACK].sp = 0; }
+  if (!cv._ctx) cv._ctx = _trackCtx(cv.getContext('2d'));
+  return cv;
+}
 function layer(fn, o = {}) {
-  const f = [o.blur > .05 ? `blur(${o.blur.toFixed(2)}px)` : '', o.filter || ''].join(' ').trim();
-  if (!f) return fn();
-  const cv = _layers[_layerDepth] ??= Object.assign(document.createElement('canvas'), { width: W, height: H });
-  const c = cv.getContext('2d'), outer = X;
-  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); c.setTransform(outer.getTransform());
+  const blur = o.blur || 0, comp = o.composite || 'source-over', alpha = o.alpha ?? 1;
+  const scale = o.scale ?? _blurScale(blur);
+  const f = [blur > .05 ? `blur(${(blur * scale).toFixed(2)}px)` : '', o.filter || ''].join(' ').trim();
+  const needBuf = !!(f || comp !== 'source-over' || alpha < .999 || scale !== 1);
+  if (!needBuf || _isVectorCtx()) return fn();
+  const lw = Math.max(1, Math.round(W * scale)), lh = Math.max(1, Math.round(H * scale));
+  const cv = _getLayer(_layerDepth, lw, lh), c = cv._ctx, outer = X;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, lw, lh);
+  const m = outer[_MTRACK] || outer.getTransform();
+  c.setTransform(m.a * scale, m.b * scale, m.c * scale, m.d * scale, m.e * scale, m.f * scale);
   X = c; _layerDepth++;
-  try { fn(); } finally { _layerDepth--; X = outer; }
-  X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.filter = f; X.drawImage(cv, 0, 0); X.restore();
+  let res;
+  try { res = fn(); } finally { _layerDepth--; X = outer; }
+  let source = cv;
+  if (f) {
+    const filtered = _getLayer(_layerDepth + 1, lw, lh), fc = filtered._ctx;
+    fc.save(); fc.setTransform(1, 0, 0, 1, 0, 0); fc.clearRect(0, 0, lw, lh);
+    fc.filter = f; fc.drawImage(cv, 0, 0); fc.restore();
+    source = filtered;
+  }
+  X.save(); X.setTransform(1, 0, 0, 1, 0, 0);
+  if (f) X.filter = 'none';
+  X.globalCompositeOperation = comp;
+  X.globalAlpha *= alpha;
+  X.drawImage(source, 0, 0, lw, lh, 0, 0, W, H);
+  X.restore();
+  return res;
+}
+// Cached offscreen layer for static backgrounds (LRU of 4 canvases, auto-cleared on scene switch, bypassed on SVG/probe).
+// Bakes CSS blur/filter once on cache miss so cache hits are a single drawImage() with zero redraw or blur cost.
+const _STATIC_LAYERS = new Map(), _STATIC_MAX = 4;
+function clearStaticLayers() { for (const v of _STATIC_LAYERS.values()) { v.cv.width = 0; v.cv.height = 0; } _STATIC_LAYERS.clear(); }
+function staticLayer(key, fn, o = {}) {
+  if (key == null || _isVectorCtx()) return layer(fn, o);
+  const blur = o.blur || 0, comp = o.composite || 'source-over', alpha = o.alpha ?? 1;
+  const scale = o.scale ?? _blurScale(blur);
+  const f = [blur > .05 ? `blur(${(blur * scale).toFixed(2)}px)` : '', o.filter || ''].join(' ').trim();
+  const sid = typeof SCENE !== 'undefined' && SCENE ? SCENE.id : '';
+  const matrix = X[_MTRACK] || X.getTransform();
+  const k = JSON.stringify([sid, fxStyle(), fxEnabled('lighting'), fxEnabled('shadows'), fxEnabled('motion'), scale, f,
+    matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f, key]);
+  let entry = _STATIC_LAYERS.get(k);
+  if (entry) {
+    _STATIC_LAYERS.delete(k); _STATIC_LAYERS.set(k, entry);
+  } else {
+    let cv;
+    if (_STATIC_LAYERS.size >= _STATIC_MAX) {
+      const oldestKey = _STATIC_LAYERS.keys().next().value;
+      cv = _STATIC_LAYERS.get(oldestKey).cv;
+      _STATIC_LAYERS.delete(oldestKey);
+    } else {
+      cv = document.createElement('canvas');
+    }
+    const lw = Math.max(1, Math.round(W * scale)), lh = Math.max(1, Math.round(H * scale));
+    if (cv.width !== lw || cv.height !== lh) { cv.width = lw; cv.height = lh; if (cv._ctx?.[_MTRACK]) cv._ctx[_MTRACK].sp = 0; }
+    const c = cv._ctx ??= _trackCtx(cv.getContext('2d'));
+    const outer = X, m = outer[_MTRACK] || outer.getTransform();
+    if (f) {
+      const scv = _getLayer(_layerDepth, lw, lh), sc = scv._ctx;
+      sc.setTransform(1, 0, 0, 1, 0, 0); sc.clearRect(0, 0, lw, lh);
+      sc.setTransform(m.a * scale, m.b * scale, m.c * scale, m.d * scale, m.e * scale, m.f * scale);
+      X = sc; _layerDepth++;
+      try { fn(); } finally { _layerDepth--; X = outer; }
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, lw, lh);
+      c.filter = f; c.drawImage(scv, 0, 0); c.restore();
+    } else {
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, lw, lh);
+      c.setTransform(m.a * scale, m.b * scale, m.c * scale, m.d * scale, m.e * scale, m.f * scale);
+      X = c; _layerDepth++;
+      try { fn(); } finally { _layerDepth--; X = outer; }
+    }
+    entry = { cv, lw, lh };
+    _STATIC_LAYERS.set(k, entry);
+  }
+  X.save(); X.setTransform(1, 0, 0, 1, 0, 0);
+  X.globalCompositeOperation = comp;
+  X.globalAlpha *= alpha;
+  X.drawImage(entry.cv, 0, 0, entry.lw, entry.lh, 0, 0, W, H);
+  X.restore();
+}
+// Downscaled bloom pass: paints fn() once, blits it sharp (unless glowOnly), then overlays a 1/4-res blurred glow.
+function bloom(fn, o = {}) {
+  if (_isVectorCtx()) return fn();
+  const scale = o.scale ?? .25, rad = o.radius ?? 18, strength = o.strength ?? .55, comp = o.composite || 'screen';
+  const d0 = _layerDepth, cv1 = _getLayer(d0, W, H), c1 = cv1._ctx, outer = X;
+  const m = outer[_MTRACK] || outer.getTransform();
+  c1.setTransform(1, 0, 0, 1, 0, 0); c1.clearRect(0, 0, W, H); c1.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+  X = c1; _layerDepth = d0 + 1;
+  let res;
+  try { res = fn(); } finally { _layerDepth = d0; X = outer; }
+  if (!o.glowOnly) { X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.drawImage(cv1, 0, 0); X.restore(); }
+  const lw = Math.max(1, Math.round(W * scale)), lh = Math.max(1, Math.round(H * scale));
+  const cv2 = _getLayer(d0 + 1, lw, lh), c2 = cv2._ctx;
+  c2.setTransform(1, 0, 0, 1, 0, 0); c2.clearRect(0, 0, lw, lh); c2.drawImage(cv1, 0, 0, W, H, 0, 0, lw, lh);
+  X.save(); X.setTransform(1, 0, 0, 1, 0, 0);
+  X.filter = `blur(${(rad * scale).toFixed(2)}px)`;
+  X.globalCompositeOperation = comp;
+  X.globalAlpha *= strength;
+  X.drawImage(cv2, 0, 0, lw, lh, 0, 0, W, H);
+  X.restore();
+  return res;
+}
+
+// ---------- unified lighting, cel shading & projected cast shadows ----------
+let LIGHT = null;
+let _inActorPass = 0;
+const _DEFAULT_LIGHT = { dir: [-.65, -.76], rim: 'rgba(255,248,232,.30)', shade: 'rgba(38,20,32,.24)' };
+function withLight(cfg, fn) { const prev = LIGHT; LIGHT = cfg; try { return fn(); } finally { LIGHT = prev; } }
+function _applyLight(cvA, cA, rw, rh, cfg) {
+  const dir = cfg.dir || [-.7, -.7], dl = Math.hypot(dir[0], dir[1]) || 1, lx = dir[0] / dl, ly = dir[1] / dl;
+  if (cfg.tint) {
+    cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+    cA.globalCompositeOperation = 'source-atop'; cA.globalAlpha = cfg.tintAlpha ?? 1;
+    cA.fillStyle = cfg.tint; cA.fillRect(0, 0, rw, rh); cA.restore();
+  }
+  const edgePass = (dx, dy, col, comp, blurPx = 0) => {
+    const cvB = _getClayBuf(4, rw + 4, rh + 4), cB = cvB._ctx;
+    cB.save(); cB.setTransform(1, 0, 0, 1, 0, 0); cB.clearRect(0, 0, rw + 2, rh + 2);
+    cB.drawImage(cvA, 0, 0, rw, rh, 0, 0, rw, rh);
+    cB.globalCompositeOperation = 'destination-out'; cB.drawImage(cvA, 0, 0, rw, rh, dx, dy, rw, rh);
+    cB.globalCompositeOperation = 'source-in'; cB.fillStyle = col; cB.fillRect(0, 0, rw, rh);
+    cB.restore();
+    cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0); cA.globalCompositeOperation = comp;
+    if (blurPx > .05) cA.filter = `blur(${blurPx.toFixed(1)}px)`;
+    cA.drawImage(cvB, 0, 0, rw, rh, 0, 0, rw, rh); cA.restore();
+  };
+  if (cfg.shade) edgePass(lx * (cfg.shadePx ?? 14), ly * (cfg.shadePx ?? 14), cfg.shade, 'source-atop', cfg.shadeBlur ?? 0);
+  if (cfg.rim) edgePass(-lx * (cfg.rimPx ?? 5), -ly * (cfg.rimPx ?? 5), cfg.rim, cfg.rimComp || 'source-atop', cfg.rimBlur ?? 0);
+}
+// Shared projected floor/table/air shadow & optional floor reflection renderer (used by castShadow, clayify, storybookify & renderActor).
+function _drawProjectedShadow(cvA, rx0, ry0, rw, rh, sx, sy, gY, cfg, o = {}, styleMode = 'hand-drawn') {
+  const isClay = styleMode === 'clay' || styleMode === true;
+  const isStory = styleMode === 'storybook';
+  const dir = cfg?.dir || [-.65, -.76], dl = Math.hypot(dir[0], dir[1]) || 1, lx = dir[0] / dl;
+  if (o.reflect > .01) {
+    X.save();
+    X.translate(sx, sy + (o.reflectDy ?? (isClay ? 4 : isStory ? 6 : 0)));
+    X.scale(1, -(o.reflectScale ?? (isClay ? .32 : isStory ? .34 : .4)));
+    X.translate(-sx, -sy);
+    X.globalAlpha *= o.reflect;
+    const rBlur = o.reflectBlur ?? (isClay || isStory ? 2 : 0);
+    if (rBlur > .05) X.filter = `blur(${rBlur.toFixed(1)}px)`;
+    X.drawImage(cvA, 0, 0, rw, rh, rx0, ry0, rw, rh);
+    X.restore();
+  }
+  const airFade = clamp(1 - (o.jump || 0) / 14, .28, 1);
+  const defBlur = isClay ? 5.5 : (isStory ? 7.0 : 2.5);
+  const blurPx = (o.shadowBlur ?? o.blur ?? cfg?.shadowBlur ?? defBlur) * (1 + (1 - airFade) * .8);
+  const shScale = blurPx > .05 ? .5 : 1;
+  const sw = Math.max(2, Math.round(rw * shScale)), sh = Math.max(2, Math.round(rh * shScale));
+  const cvS = _getClayBuf(6, sw + 4, sh + 4), cS = cvS._ctx;
+  cS.save(); cS.setTransform(1, 0, 0, 1, 0, 0); cS.clearRect(0, 0, sw + 4, sh + 4);
+  cS.drawImage(cvA, 0, 0, rw, rh, 0, 0, sw, sh);
+  cS.globalCompositeOperation = 'source-in';
+  const defCol = isClay ? 'rgba(34,18,28,0.24)' : (isStory ? 'rgba(54,28,44,0.22)' : 'rgba(38,20,34,0.22)');
+  cS.fillStyle = o.shadowColor ?? o.color ?? cfg?.shadowColor ?? defCol;
+  cS.fillRect(0, 0, sw, sh);
+  cS.restore();
+
+  let shadow = cvS;
+  if (blurPx > .05) {
+    const cvSB = _getClayBuf(7, sw + 4, sh + 4), cSB = cvSB._ctx;
+    cSB.save(); cSB.setTransform(1, 0, 0, 1, 0, 0); cSB.clearRect(0, 0, sw + 4, sh + 4);
+    cSB.filter = `blur(${Math.max(.5, blurPx * shScale).toFixed(2)}px)`;
+    cSB.drawImage(cvS, 0, 0, sw, sh, 0, 0, sw, sh);
+    cSB.restore();
+    shadow = cvSB;
+  }
+
+  // Head (sx, sy - h) maps to (sx - skew * h, gY - scaleY * h): skew > 0 throws left, scaleY < 0 throws forward (backlit).
+  const skew = o.shadowSkew ?? o.skew ?? cfg?.shadowSkew ?? clamp(lx * .62, -1.15, 1.15);
+  const scaleY = o.shadowScaleY ?? o.scaleY ?? cfg?.shadowScaleY ?? .26;
+  X.save();
+  X.globalAlpha *= airFade;
+  X.translate(sx, gY + (o.shadowDy ?? o.dy ?? (isClay ? 1 : 2)));
+  X.transform(1, 0, skew, scaleY, 0, 0);
+  X.translate(-sx, -sy);
+  X.drawImage(shadow, 0, 0, sw, sh, rx0, ry0, rw, rh);
+  X.restore();
+
+  if (o.shadow !== 'air' && o.contact === true) {
+    const s = o.s || 14;
+    const ck = clamp(1 - (o.jump || 0) / 6.5, .15, 1);
+    const crx = Math.max(8, (o.contactRx ?? s * 3.1) * ck);
+    const cry = Math.max(4, (o.contactRy ?? s * .65) * ck);
+    const cg = X.createRadialGradient(sx, gY + 2, 1, sx, gY + 2, crx);
+    cg.addColorStop(0, `rgba(26,12,20,${((o.contactAlpha ?? .36) * ck).toFixed(3)})`);
+    cg.addColorStop(.62, `rgba(34,16,26,${((o.contactAlpha ?? .36) * .28 * ck).toFixed(3)})`);
+    cg.addColorStop(1, 'rgba(34,16,26,0)');
+    X.fillStyle = cg;
+    X.beginPath(); X.ellipse(sx, gY + 2, crx, cry, 0, 0, TAU); X.fill();
+  }
+}
+// Paint fn() with directional rim highlight, cel/clay/storybook shading, and environmental tint; returns fn()'s anchors unchanged.
+function lit(fn, o) {
+  const cfg = o ? (LIGHT ? { ...LIGHT, ...o } : o) : LIGHT;
+  const st = fxStyle();
+  const useClay = st === 'clay', useStory = st === 'storybook';
+  const useLight = fxEnabled('lighting');
+  if ((!useClay && !useStory && (!useLight || !cfg)) || _isVectorCtx()) return fn();
+  const effCfg = cfg || _DEFAULT_LIGHT;
+  const d0 = _layerDepth, cvA = _getLayer(d0, W, H), cA = cvA._ctx, outer = X;
+  const m = outer[_MTRACK] || outer.getTransform();
+  cA.setTransform(1, 0, 0, 1, 0, 0); cA.clearRect(0, 0, W, H); cA.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+  X = cA; _layerDepth = d0 + 1; _inActorPass++;
+  let res;
+  try {
+    res = useClay && !CLAY_STYLE ? withClayStyle(effCfg, fn)
+      : (useStory && !STORYBOOK_STYLE ? withStorybookStyle(effCfg, fn) : fn());
+  } finally { _inActorPass--; _layerDepth = d0; X = outer; }
+  if (useClay) {
+    if (useLight) _applyClayLighting(cvA, cA, W, H, effCfg, null);
+    _applyClayTexture(cvA, cA, W, H, effCfg, null);
+  } else if (useStory) {
+    _applyStorybookTexture(cvA, cA, W, H, effCfg, null);
+    if (useLight) _applyStorybookLighting(cvA, cA, W, H, effCfg, null);
+  } else if (useLight) {
+    _applyLight(cvA, cA, W, H, effCfg);
+  }
+  X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.drawImage(cvA, 0, 0); X.restore();
+  return res;
+}
+// Paint a projected ground shadow (and optional glossy floor/ice reflection) anchored at (footX, footY),
+// then draw the subject (optionally lit by the active LIGHT) on top. Runs fn() only once and returns its anchors.
+function castShadow(fn, footX, footY, o = {}) {
+  const st = fxStyle();
+  const useClay = st === 'clay', useStory = st === 'storybook';
+  const useLight = o.light !== false && fxEnabled('lighting');
+  const useShadow = fxEnabled('shadows');
+  if ((!useClay && !useStory && !useLight && !useShadow) || _isVectorCtx()) return o.drawSubject === false ? undefined : fn();
+  const cfg = o.light === false ? null : (o.light ? (LIGHT ? { ...LIGHT, ...o.light } : o.light) : LIGHT);
+  const effCfg = cfg || _DEFAULT_LIGHT;
+  const d0 = _layerDepth, cvA = _getLayer(d0, W, H), cA = cvA._ctx, outer = X;
+  const m = outer[_MTRACK] || outer.getTransform();
+  const sx = m.a * footX + m.c * footY + m.e, sy = m.b * footX + m.d * footY + m.f;
+  cA.setTransform(1, 0, 0, 1, 0, 0); cA.clearRect(0, 0, W, H); cA.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+  const prevSup = _SUPPRESS_FLOOR_OVAL;
+  if (useShadow) _SUPPRESS_FLOOR_OVAL = sy;
+  X = cA; _layerDepth = d0 + 1; _inActorPass++;
+  let res;
+  try {
+    res = useClay && !CLAY_STYLE ? withClayStyle(effCfg, fn)
+      : (useStory && !STORYBOOK_STYLE ? withStorybookStyle(effCfg, fn) : fn());
+  } finally { _inActorPass--; _layerDepth = d0; X = outer; _SUPPRESS_FLOOR_OVAL = prevSup; }
+  if (useShadow) {
+    X.save(); X.setTransform(1, 0, 0, 1, 0, 0);
+    _drawProjectedShadow(cvA, 0, 0, W, H, sx, sy, sy, effCfg, o, st);
+    X.restore();
+  }
+  if (o.drawSubject !== false) {
+    if (useClay) {
+      if (useLight) _applyClayLighting(cvA, cA, W, H, effCfg, { ax: sx, ay: sy });
+      _applyClayTexture(cvA, cA, W, H, effCfg, { ax: sx, ay: sy });
+    } else if (useStory) {
+      _applyStorybookTexture(cvA, cA, W, H, effCfg, { ax: sx, ay: sy });
+      if (useLight) _applyStorybookLighting(cvA, cA, W, H, effCfg, { ax: sx, ay: sy });
+    } else if (useLight && (effCfg.tint || effCfg.rim || effCfg.shade)) {
+      _applyLight(cvA, cA, W, H, effCfg);
+    }
+    X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.drawImage(cvA, 0, 0); X.restore();
+  }
+  return res;
+}
+
+// ---------- 2.5D plasticine clay material, body-locked thumbprint texture & tight-bounds clayify() ----------
+let _CLAY_TILE = null;
+const _CLAY_PATS = new WeakMap();
+const _CLAY_BUFS = [];
+function _getClayBuf(slot, minW, minH) {
+  let cv = _CLAY_BUFS[slot];
+  const qw = Math.min(W + 256, Math.max(256, (minW + 127) & ~127));
+  const qh = Math.min(H + 256, Math.max(256, (minH + 127) & ~127));
+  if (!cv) {
+    cv = _CLAY_BUFS[slot] = Object.assign(document.createElement('canvas'), { width: qw, height: qh });
+    cv._ctx = _trackCtx(cv.getContext('2d'));
+  } else if (cv.width < qw || cv.height < qh) {
+    cv.width = Math.max(cv.width, qw);
+    cv.height = Math.max(cv.height, qh);
+    if (cv._ctx?.[_MTRACK]) cv._ctx[_MTRACK].sp = 0;
+  }
+  return cv;
+}
+function _makeClayTile() {
+  const S = 256, G = 16, cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const c = cv.getContext('2d'), id = c.createImageData(S, S), d = id.data;
+  const rnd = mulberry(20261207);
+  // 1. Periodic 16x16 heightfield -> normal-mapped sculpted clay finger dimples (100% seamless at all 4 borders).
+  const grid = new Float32Array(G * G);
+  for (let i = 0; i < grid.length; i++) grid[i] = rnd();
+  const sampleH = (px, py) => {
+    const gx = ((px / S) * G + G * 4) % G, gy = ((py / S) * G + G * 4) % G;
+    const x0 = Math.floor(gx), y0 = Math.floor(gy), x1 = (x0 + 1) % G, y1 = (y0 + 1) % G;
+    const fx = gx - x0, fy = gy - y0;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = grid[y0 * G + x0], b = grid[y0 * G + x1], cc = grid[y1 * G + x0], dd = grid[y1 * G + x1];
+    return lerp(lerp(a, b, ux), lerp(cc, dd, ux), uy);
+  };
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const slope = (sampleH(x - 4, y - 4) - sampleH(x + 4, y + 4)) * 1.10;
+      const micro = (rnd() - .5) * .065;
+      const v = slope + micro;
+      const idx = (y * S + x) * 4;
+      if (v >= 0) {
+        d[idx] = 255; d[idx + 1] = 248; d[idx + 2] = 236;
+        d[idx + 3] = Math.min(27, Math.round(v * 34));
+      } else {
+        d[idx] = 36; d[idx + 1] = 18; d[idx + 2] = 28;
+        d[idx + 3] = Math.min(28, Math.round(-v * 35));
+      }
+    }
+  }
+  c.putImageData(id, 0, 0);
+  // 2. Seamless wrapped thumbprint whorl patches (concentric ridge + groove elliptical arcs).
+  c.lineCap = 'round';
+  for (let p = 0; p < 24; p++) {
+    const tx = rnd() * S, ty = rnd() * S, rot = rnd() * TAU;
+    const rings = 5 + Math.floor(rnd() * 3), baseR = 5 + rnd() * 5;
+    const a0 = rnd() * TAU, span = 1.3 + rnd() * 1.4;
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        const cx = tx + ox * S, cy = ty + oy * S;
+        if (cx < -44 || cx > S + 44 || cy < -44 || cy > S + 44) continue;
+        c.save(); c.translate(cx, cy); c.rotate(rot);
+        for (let r = 0; r < rings; r++) {
+          const rx = baseR + r * 3.1, ry = rx * .68;
+          c.lineWidth = 1.05;
+          c.strokeStyle = 'rgba(255,250,240,0.075)';
+          c.beginPath(); c.ellipse(0, 0, rx, ry, 0, a0, a0 + span); c.stroke();
+          c.strokeStyle = 'rgba(34,16,26,0.078)';
+          c.beginPath(); c.ellipse(.8, .8, rx, ry, 0, a0, a0 + span); c.stroke();
+        }
+        c.restore();
+      }
+    }
+  }
+  return cv;
+}
+function _getClayPattern(ctx) {
+  if (!_CLAY_TILE) _CLAY_TILE = _makeClayTile();
+  let pat = _CLAY_PATS.get(ctx);
+  if (!pat) { pat = ctx.createPattern(_CLAY_TILE, 'repeat'); _CLAY_PATS.set(ctx, pat); }
+  return pat;
+}
+function _applyClayLighting(cvA, cA, rw, rh, cfg = {}, patOpts = null) {
+  const dir = cfg.dir || [-.65, -.76], dl = Math.hypot(dir[0], dir[1]) || 1, lx = dir[0] / dl, ly = dir[1] / dl;
+  const mw = Math.max(2, rw >> 1), mh = Math.max(2, rh >> 1);
+  const cvM = _getClayBuf(4, mw + 4, mh + 4), cM = cvM._ctx;
+  cM.save(); cM.setTransform(1, 0, 0, 1, 0, 0); cM.clearRect(0, 0, mw + 4, mh + 4);
+  cM.drawImage(cvA, 0, 0, rw, rh, 0, 0, mw, mh); cM.restore();
+
+  const cvE = _getClayBuf(5, mw + 4, mh + 4), cE = cvE._ctx;
+  const bevelPass = (dx, dy, col, blurPx) => {
+    cE.save(); cE.setTransform(1, 0, 0, 1, 0, 0); cE.clearRect(0, 0, mw + 4, mh + 4);
+    cE.drawImage(cvM, 0, 0, mw, mh, 0, 0, mw, mh);
+    cE.globalCompositeOperation = 'destination-out';
+    cE.drawImage(cvM, 0, 0, mw, mh, dx, dy, mw, mh);
+    cE.globalCompositeOperation = 'source-in';
+    cE.fillStyle = col; cE.fillRect(0, 0, mw, mh);
+    cE.restore();
+    cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+    cA.globalCompositeOperation = 'source-atop';
+    if (blurPx > .1) cA.filter = `blur(${blurPx.toFixed(1)}px)`;
+    cA.drawImage(cvE, 0, 0, mw, mh, 0, 0, rw, rh);
+    cA.restore();
+  };
+  // 1. Subtle macro wraparound plasticine form shadow + soft waxy satin sheen.
+  bevelPass(lx * ((cfg.shadePx ?? 12) * .5), ly * ((cfg.shadePx ?? 12) * .5), cfg.shade || 'rgba(36,18,28,0.15)', cfg.shadeBlur ?? 6);
+  bevelPass(-lx * ((cfg.rimPx ?? 5) * .5), -ly * ((cfg.rimPx ?? 5) * .5), cfg.rim || 'rgba(255,249,235,0.18)', cfg.rimBlur ?? 3.5);
+
+  // 2. Subtle warm tabletop bounce tint across lower silhouette & optional environmental tint.
+  if (cfg.bounce !== false) {
+    cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+    cA.globalCompositeOperation = 'source-atop';
+    const by1 = patOpts?.ay != null ? clamp(patOpts.ay, rh * .35, rh) : rh;
+    const by0 = Math.max(0, by1 - Math.max(80, rh * .30));
+    const bg = cA.createLinearGradient(0, by1, 0, by0);
+    bg.addColorStop(0, cfg.bounce || 'rgba(206,154,112,0.06)');
+    bg.addColorStop(1, 'rgba(206,154,112,0)');
+    cA.fillStyle = bg; cA.fillRect(0, by0, rw, by1 - by0 + 16);
+    cA.restore();
+  }
+  if (cfg.tint) {
+    cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+    cA.globalCompositeOperation = 'source-atop'; cA.globalAlpha = cfg.tintAlpha ?? 1;
+    cA.fillStyle = cfg.tint; cA.fillRect(0, 0, rw, rh);
+    cA.restore();
+  }
+}
+function _applyClayTexture(cvA, cA, rw, rh, cfg = {}, patOpts = null) {
+  // Body-locked procedural thumbprint & sculpt-dimple relief (anchored to character position & scale so it never swims).
+  if (cfg.texAlpha === 0) return;
+  const pat = _getClayPattern(cA);
+  if (!pat) return;
+  const pSc = clamp((patOpts?.s ?? 14) / 14, .58, 2.2);
+  const ax = patOpts?.ax ?? rw * .5, ay = patOpts?.ay ?? rh * .75;
+  const sx = (patOpts?.flip ? -1 : 1) * pSc, sy = pSc;
+  cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+  cA.globalCompositeOperation = 'source-atop';
+  cA.globalAlpha = cfg.texAlpha ?? .58;
+  cA.translate(ax, ay); cA.scale(sx, sy);
+  cA.fillStyle = pat;
+  cA.fillRect(-ax / sx - 16, -ay / sy - 16, rw / Math.abs(sx) + 32, rh / sy + 32);
+  cA.restore();
+}
+function _applyClaySurface(cvA, cA, rw, rh, cfg = {}, patOpts = null) {
+  _applyClayLighting(cvA, cA, rw, rh, cfg, patOpts);
+  _applyClayTexture(cvA, cA, rw, rh, cfg, patOpts);
+}
+
+// ---------- Hand-painted Storybook material (colored-pencil hatch tile, gouache wash & cold-press paper grain) ----------
+let _STORY_TILE = null;
+let _STORY_PAPER = null;
+const _STORY_PATS = new WeakMap();
+function _makeStorybookTile() {
+  const S = 128, cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const c = cv.getContext('2d'), rnd = mulberry(78922026);
+  c.lineCap = 'round';
+  // Seamless wrapped diagonal colored-pencil strokes (cream chalk highlights + dusty plum-brown tooth).
+  for (let i = 0; i < 210; i++) {
+    const x = rnd() * S, y = rnd() * S, len = 9 + rnd() * 22;
+    const dx = len * .64, dy = -len * .76;
+    c.strokeStyle = rnd() > .48 ? 'rgba(255,246,232,0.16)' : 'rgba(68,34,50,0.14)';
+    c.lineWidth = .9 + rnd() * 1.4;
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        const x0 = x + ox * S, y0 = y + oy * S;
+        if (x0 < -32 || x0 > S + 32 || y0 < -32 || y0 > S + 32) continue;
+        c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + dx, y0 + dy); c.stroke();
+      }
+    }
+  }
+  // Fine dry-brush cold-press paper speckles.
+  for (let i = 0; i < 150; i++) {
+    c.fillStyle = rnd() > .5 ? 'rgba(255,245,230,0.12)' : 'rgba(64,32,48,0.10)';
+    c.fillRect(rnd() * S, rnd() * S, 1.8, 1.8);
+  }
+  return cv;
+}
+function _getStorybookPattern(ctx) {
+  if (!_STORY_TILE) _STORY_TILE = _makeStorybookTile();
+  let pat = _STORY_PATS.get(ctx);
+  if (!pat) { pat = ctx.createPattern(_STORY_TILE, 'repeat'); _STORY_PATS.set(ctx, pat); }
+  return pat;
+}
+function _getStorybookPaper() {
+  if (_STORY_PAPER) return _STORY_PAPER;
+  const cv = document.createElement('canvas');
+  cv.width = 480; cv.height = 270;
+  const c = cv.getContext('2d'), id = c.createImageData(cv.width, cv.height), d = id.data;
+  const rnd = mulberry(78421);
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (rnd() - .5) * 46;
+    d[i] = 152 + n; d[i + 1] = 132 + n; d[i + 2] = 122 + n; d[i + 3] = 22;
+  }
+  c.putImageData(id, 0, 0);
+  for (let i = 0; i < 340; i++) {
+    c.fillStyle = rnd() > .5 ? 'rgba(255,248,234,0.19)' : 'rgba(68,36,52,0.11)';
+    c.fillRect(rnd() * cv.width, rnd() * cv.height, 1 + rnd() * 2.4, 1 + rnd() * 1.4);
+  }
+  return (_STORY_PAPER = cv);
+}
+function drawStorybookPaper(alpha = .46) {
+  if (_isVectorCtx() || alpha <= .01) return;
+  const cv = _getStorybookPaper();
+  X.save();
+  X.setTransform(1, 0, 0, 1, 0, 0);
+  X.globalCompositeOperation = 'source-over';
+  X.globalAlpha = clamp(alpha);
+  X.drawImage(cv, 0, 0, W, H);
+  // Warm dusty-plum picture-book edge vignette.
+  const vg = X.createRadialGradient(W * .5, H * .48, H * .46, W * .5, H * .5, W * .62);
+  vg.addColorStop(0, 'rgba(72,38,54,0)');
+  vg.addColorStop(1, 'rgba(72,38,54,0.22)');
+  X.globalAlpha = 1;
+  X.fillStyle = vg;
+  X.fillRect(0, 0, W, H);
+  X.restore();
+}
+function _applyStorybookTexture(cvA, cA, rw, rh, cfg = {}, patOpts = null) {
+  if (cfg.texAlpha === 0) return;
+  const pat = _getStorybookPattern(cA);
+  if (!pat) return;
+  const pSc = clamp((patOpts?.s ?? 14) / 14, .65, 2.0);
+  const ax = patOpts?.ax ?? rw * .5, ay = patOpts?.ay ?? rh * .75;
+  const sx = (patOpts?.flip ? -1 : 1) * pSc, sy = pSc;
+  cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+  cA.globalCompositeOperation = 'source-atop';
+  cA.globalAlpha = cfg.texAlpha ?? .58;
+  cA.translate(ax, ay); cA.scale(sx, sy);
+  cA.fillStyle = pat;
+  cA.fillRect(-ax / sx - 16, -ay / sy - 16, rw / Math.abs(sx) + 32, rh / sy + 32);
+  cA.restore();
+}
+function _applyStorybookLighting(cvA, cA, rw, rh, cfg = {}, patOpts = null) {
+  const dir = cfg.dir || [-.65, -.76], dl = Math.hypot(dir[0], dir[1]) || 1, lx = dir[0] / dl, ly = dir[1] / dl;
+  // 1. Soft sunlit gouache directional wash across the silhouette (warm parchment highlight -> mauve-plum shade).
+  const cx = patOpts?.ax ?? rw * .5, cy = (patOpts?.ay ?? rh * .75) - rh * .26;
+  const spanX = rw * .42, spanY = rh * .44;
+  cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+  cA.globalCompositeOperation = 'source-atop';
+  const lg = cA.createLinearGradient(cx + lx * spanX, cy + ly * spanY, cx - lx * spanX, cy - ly * spanY);
+  lg.addColorStop(0, cfg.storyHi || 'rgba(255,246,222,0.26)');
+  lg.addColorStop(.52, 'rgba(255,238,210,0.02)');
+  lg.addColorStop(1, cfg.storySh || 'rgba(74,38,56,0.22)');
+  cA.fillStyle = lg; cA.fillRect(0, 0, rw, rh);
+  if (cfg.tint) {
+    cA.globalAlpha = cfg.tintAlpha ?? 1;
+    cA.fillStyle = cfg.tint; cA.fillRect(0, 0, rw, rh);
+  }
+  cA.restore();
+  // 2. Delicate chalky rim highlight on the sunlit silhouette edge.
+  const mw = Math.max(2, rw >> 1), mh = Math.max(2, rh >> 1);
+  const cvM = _getClayBuf(4, mw + 4, mh + 4), cM = cvM._ctx;
+  cM.save(); cM.setTransform(1, 0, 0, 1, 0, 0); cM.clearRect(0, 0, mw + 4, mh + 4);
+  cM.drawImage(cvA, 0, 0, rw, rh, 0, 0, mw, mh); cM.restore();
+  const cvE = _getClayBuf(5, mw + 4, mh + 4), cE = cvE._ctx;
+  cE.save(); cE.setTransform(1, 0, 0, 1, 0, 0); cE.clearRect(0, 0, mw + 4, mh + 4);
+  cE.drawImage(cvM, 0, 0, mw, mh, 0, 0, mw, mh);
+  cE.globalCompositeOperation = 'destination-out';
+  cE.drawImage(cvM, 0, 0, mw, mh, -lx * ((cfg.rimPx ?? 5) * .45), -ly * ((cfg.rimPx ?? 5) * .45), mw, mh);
+  cE.globalCompositeOperation = 'source-in';
+  cE.fillStyle = cfg.rim || 'rgba(255,249,232,0.22)'; cE.fillRect(0, 0, mw, mh);
+  cE.restore();
+  cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0);
+  cA.globalCompositeOperation = 'source-atop';
+  cA.filter = `blur(${(cfg.rimBlur ?? 2.4).toFixed(1)}px)`;
+  cA.drawImage(cvE, 0, 0, mw, mh, 0, 0, rw, rh);
+  cA.restore();
+}
+
+// Unified tight-bounds 3-pass actor compositor:
+//   Pass 1 (Material): style === 'clay' (withClayStyle + thumbprints) | 'storybook' (withStorybookStyle + pencil hatch) | 'hand-drawn'
+//   Pass 2 (Lighting): fxEnabled('lighting') -> clay AO/rim/bounce | storybook gouache wash/rim | cel rim/shade/tint
+//   Pass 3 (Shadows):  fxEnabled('shadows')  -> shared projected floor/table/air/wall shadow & reflection
+function renderActor(fn, o = {}) {
+  if (_isVectorCtx()) return fn();
+  const st = o.forceClay ? 'clay' : (o.forceStorybook ? 'storybook' : fxStyle());
+  const useClay = st === 'clay' && (o.forceClay ? fxEnabled('clay') !== false : true);
+  const useStory = st === 'storybook';
+  const useLight = o.light !== false && fxEnabled('lighting');
+  const hasAnchor = Number.isFinite(o.x) && Number.isFinite(o.y);
+  const shMode = o.shadow === undefined ? (hasAnchor ? 'floor' : false) : o.shadow;
+  const useShadow = shMode !== false && fxEnabled('shadows');
+  if (!useClay && !useStory && !useLight && !useShadow) return fn();
+
+  const baseCfg = o.light && typeof o.light === 'object'
+    ? (LIGHT ? { ...LIGHT, ...o.light } : o.light)
+    : (LIGHT ? { ...LIGHT, ...o } : o);
+  const cfg = { ..._DEFAULT_LIGHT, ...baseCfg };
+  const dir = cfg.dir || [-.65, -.76], dl = Math.hypot(dir[0], dir[1]) || 1, lx = dir[0] / dl, ly = dir[1] / dl;
+  const outer = X, m = outer[_MTRACK] || outer.getTransform();
+  const [sx, sy] = hasAnchor ? [m.a * o.x + m.c * o.y + m.e, m.b * o.x + m.d * o.y + m.f] : [W * .5, H * .75];
+  const s = o.s || 14, airPx = (o.jump || 0) * s;
+
+  let rx0 = 0, ry0 = 0, rw = W, rh = H;
+  if (Array.isArray(o.bounds) && o.bounds.length === 4) {
+    rx0 = Math.floor(o.bounds[0]); ry0 = Math.floor(o.bounds[1]);
+    rw = Math.max(16, Math.ceil(o.bounds[2])); rh = Math.max(16, Math.ceil(o.bounds[3]));
+  } else if (hasAnchor) {
+    const sizeW = o.size?.[0] ?? 14, sizeH = o.size?.[1] ?? 30;
+    const padW = Math.ceil(o.pad?.[0] ?? Math.max(250, s * Math.max(22, sizeW * 1.15)));
+    const padTop = Math.ceil((o.pad?.[1] ?? Math.max(350, s * Math.max(39, sizeH * 1.35))) + Math.max(0, airPx));
+    const padBot = Math.ceil(o.pad?.[2] ?? Math.max(110, s * 8));
+    rx0 = Math.max(-96, Math.floor(sx - padW));
+    ry0 = Math.max(-96, Math.floor(sy - padTop));
+    const rx1 = Math.min(W + 96, Math.ceil(sx + padW));
+    const ry1 = Math.min(H + 96, Math.ceil(sy + padBot));
+    rw = Math.max(32, rx1 - rx0);
+    rh = Math.max(32, ry1 - ry0);
+  }
+
+  // Slot 0..2 supports up to 3 nested renderActor/clayify/storybookify calls without colliding with _layers.
+  const slot = Math.min(2, renderActor._depth || 0);
+  renderActor._depth = (renderActor._depth || 0) + 1;
+  const cvA = _getClayBuf(slot, rw + 4, rh + 4), cA = cvA._ctx;
+  cA.save();
+  cA.setTransform(1, 0, 0, 1, 0, 0);
+  cA.clearRect(0, 0, rw + 2, rh + 2);
+  cA.beginPath(); cA.rect(0, 0, rw, rh); cA.clip();
+  cA.setTransform(m.a, m.b, m.c, m.d, m.e - rx0, m.f - ry0);
+
+  const prevSup = _SUPPRESS_FLOOR_OVAL;
+  if (useShadow && (shMode === 'floor' || shMode === 'table') && hasAnchor) _SUPPRESS_FLOOR_OVAL = sy - ry0;
+
+  const ov0 = OVERLAYS.length;
+  X = cA; _inActorPass++;
+  let res;
+  try {
+    res = useClay ? withClayStyle(cfg, fn) : (useStory ? withStorybookStyle(cfg, fn) : fn());
+  } finally {
+    _inActorPass--;
+    _SUPPRESS_FLOOR_OVAL = prevSup;
+    X = outer;
+    cA.restore();
+    renderActor._depth--;
+  }
+
+  // Shift any queued overlays & returned [x, y] anchors back from cropped scratch coords to true screen px.
+  if (rx0 !== 0 || ry0 !== 0) {
+    for (let oi = ov0; oi < OVERLAYS.length; oi++) {
+      const origFn = OVERLAYS[oi];
+      OVERLAYS[oi] = () => { X.save(); X.translate(rx0, ry0); try { origFn(); } finally { X.restore(); } };
+    }
+    if (res && typeof res === 'object') {
+      if (Array.isArray(res) && res.length === 2 && typeof res[0] === 'number') {
+        res = [res[0] + rx0, res[1] + ry0];
+      } else {
+        for (const v of Object.values(res)) {
+          if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') {
+            v[0] += rx0; v[1] += ry0;
+          }
+        }
+      }
+    }
+  }
+
+  // Pass 2: Material surface texture + optional directional lighting.
+  cA.save(); cA.setTransform(1, 0, 0, 1, 0, 0); cA.beginPath(); cA.rect(0, 0, rw, rh); cA.clip();
+  const patOpts = { ax: sx - rx0, ay: sy - airPx - ry0, s, flip: !!o.flip };
+  if (useClay) {
+    if (useLight) _applyClayLighting(cvA, cA, rw, rh, cfg, patOpts);
+    _applyClayTexture(cvA, cA, rw, rh, cfg, patOpts);
+  } else if (useStory) {
+    _applyStorybookTexture(cvA, cA, rw, rh, cfg, patOpts);
+    if (useLight) _applyStorybookLighting(cvA, cA, rw, rh, cfg, patOpts);
+  } else if (useLight) {
+    _applyLight(cvA, cA, rw, rh, cfg);
+  }
+  cA.restore();
+
+  // Pass 3: Unified grounding shadow & optional floor reflection in outer screen space before blitting cvA.
+  X.save();
+  X.setTransform(1, 0, 0, 1, 0, 0);
+  if (useShadow) {
+    if (shMode === 'floor' || shMode === 'table' || (shMode === 'air' && Number.isFinite(o.groundY))) {
+      const gY = shMode === 'air' ? o.groundY : sy;
+      _drawProjectedShadow(cvA, rx0, ry0, rw, rh, sx, sy, gY, cfg, o, st);
+    } else if (shMode === 'wall') {
+      X.save();
+      X.shadowColor = o.shadowColor ?? cfg.shadowColor ?? 'rgba(32,16,24,0.30)';
+      X.shadowBlur = o.shadowBlur ?? 7;
+      X.shadowOffsetX = -lx * (o.wallDist ?? 7);
+      X.shadowOffsetY = -ly * (o.wallDist ?? 9);
+      X.drawImage(cvA, 0, 0, rw, rh, rx0, ry0, rw, rh);
+      X.restore();
+      X.restore();
+      return res;
+    }
+  } else if (o.reflect > .01 && hasAnchor) {
+    X.save();
+    X.translate(sx, sy + (o.reflectDy ?? (useClay ? 4 : useStory ? 6 : 0)));
+    X.scale(1, -(o.reflectScale ?? (useClay ? .32 : useStory ? .34 : .4)));
+    X.translate(-sx, -sy);
+    X.globalAlpha *= o.reflect;
+    const rBlur = o.reflectBlur ?? (useClay || useStory ? 2 : 0);
+    if (rBlur > .05) X.filter = `blur(${rBlur.toFixed(1)}px)`;
+    X.drawImage(cvA, 0, 0, rw, rh, rx0, ry0, rw, rh);
+    X.restore();
+  }
+
+  // Optional body drop shadow (opt-in only; omitted when floor shadow is present to prevent double shadows).
+  if (useShadow && o.dropShadow === true) {
+    X.shadowColor = 'rgba(34,16,26,0.16)';
+    X.shadowBlur = 7;
+    X.shadowOffsetX = -lx * 2.0;
+    X.shadowOffsetY = 3.0;
+  }
+  X.drawImage(cvA, 0, 0, rw, rh, rx0, ry0, rw, rh);
+  X.restore();
+  return res;
+}
+function clayify(fn, o = {}) { return renderActor(fn, o.force ? { ...o, forceClay: true } : o); }
+const clayObject = clayify;
+function storybookify(fn, o = {}) { return renderActor(fn, o.force ? { ...o, forceStorybook: true } : o); }
+
+// Reentrancy-safe global character rig decorator: ensures Style (Claymation / Storybook), Lighting, and Shadows
+// automatically apply to EVERY registered character across all scenes and Studio asset browsers,
+// while skipping double-wrapping when a scene already calls clayify(), storybookify(), castShadow(), lit(), or renderActor().
+const _WRAPPED_RIGS = new WeakSet();
+function _syncCharacterRigWrappers() {
+  if (typeof CHARACTERS !== 'object' || !CHARACTERS || typeof globalThis === 'undefined') return;
+  for (const id of Object.keys(CHARACTERS)) {
+    const entry = CHARACTERS[id];
+    const fn = entry?.draw;
+    if (typeof fn !== 'function' || _WRAPPED_RIGS.has(fn)) continue;
+    const fnName = fn.name;
+    const wrapped = function (x, y, s, o = {}) {
+      if (_inActorPass > 0 || _isVectorCtx() || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(s) || s <= 0) {
+        return fn.call(this, x, y, s, o);
+      }
+      const st = fxStyle();
+      const useLight = fxEnabled('lighting');
+      const useShadow = fxEnabled('shadows') && !o?.noShadow;
+      if (st === 'hand-drawn' && !useLight && !useShadow) return fn.call(this, x, y, s, o);
+      const rigOpts = useShadow ? { ...o, noShadow: true } : o;
+      return renderActor(() => fn.call(this, x, y, s, rigOpts), {
+        x, y, s,
+        jump: o?.jump ?? 0,
+        flip: !!o?.flip,
+        shadow: useShadow ? 'floor' : false,
+        size: entry.size,
+      });
+    };
+    _WRAPPED_RIGS.add(wrapped);
+    _WRAPPED_RIGS.add(fn);
+    entry.draw = wrapped;
+    if (fnName && globalThis[fnName] === fn) globalThis[fnName] = wrapped;
+  }
+}
+
+// Punch normalized [u, v] polygon holes out of the active plate transform (-dw/2..dw/2, -dh/2..dh/2)
+// via an evenodd clip so animated JS clay objects pass cleanly BEHIND pillars, mullions, or counters in a 3D plate.
+function withPlateOccluders(dw, dh, polys, fn) {
+  if (!polys?.length || _isVectorCtx()) return fn();
+  const px = u => -dw * .5 + u * dw, py = v => -dh * .5 + v * dh;
+  X.save();
+  X.beginPath();
+  X.rect(-dw, -dh, dw * 2, dh * 2);
+  for (const poly of polys) {
+    if (!poly || poly.length < 3) continue;
+    X.moveTo(px(poly[0][0]), py(poly[0][1]));
+    for (let i = 1; i < poly.length; i++) X.lineTo(px(poly[i][0]), py(poly[i][1]));
+    X.closePath();
+  }
+  X.clip('evenodd');
+  try { return fn(); } finally { X.restore(); }
+}
+
+// ---------- shot/scene colour grade (applied before grain & overlays, skipped on transparent exports) ----------
+let GRADE = null;
+function grade(o) { GRADE = o ? { ...(GRADE || {}), ...o } : null; }
+function applyGrade() {
+  const g = GRADE; GRADE = null;
+  if (!g || _isVectorCtx()) return;
+  X.save(); X.setTransform(1, 0, 0, 1, 0, 0);
+  if (g.warmth) {
+    X.globalCompositeOperation = 'soft-light';
+    X.globalAlpha = clamp(Math.abs(g.warmth), 0, 1) * .45;
+    X.fillStyle = g.warmth > 0 ? '#FFBF73' : '#7AB8FF';
+    X.fillRect(0, 0, W, H);
+  }
+  if (g.tint) {
+    X.globalCompositeOperation = g.mode || 'soft-light';
+    X.globalAlpha = g.alpha ?? .22;
+    X.fillStyle = g.tint;
+    X.fillRect(0, 0, W, H);
+  }
+  if (g.topGrad) {
+    X.globalCompositeOperation = g.topMode || 'source-over';
+    X.globalAlpha = g.topAlpha ?? 1;
+    X.fillStyle = linGrad(0, 0, 0, H, g.topGrad);
+    X.fillRect(0, 0, W, H);
+  }
+  X.restore();
 }
 
 // Run a draw call off-screen and return its result: use it to get a character's anchors (mouth, head…) before
 // deciding its final pose, without painting it twice. measure(() => pearl(x, y, s, o)).mouth
-let _probe = null;
 function measure(fn) {
-  _probe ??= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
-  const outer = X, ov = OVERLAYS.length, rs = _rnd; _probe.setTransform(outer.getTransform()); X = _probe;
+  _probe ??= _trackCtx(Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'));
+  const outer = X, ov = OVERLAYS.length, rs = _rnd, m = outer[_MTRACK] || outer.getTransform();
+  _probe.setTransform(m.a, m.b, m.c, m.d, m.e, m.f); X = _probe;
   try { return fn(); } finally { X = outer; OVERLAYS.length = ov; _rnd = rs; }
 }
 
@@ -222,13 +1558,19 @@ function measure(fn) {
 // dur = shot length. It paints the WHOLE frame (background included). Cuts land on each shot's start time.
 // Characters and locations register themselves on CHARACTERS / LOCATIONS so scenes can find them by id.
 
-// ASSETS.character / .location / .scene: the manifests, with paths resolved relative to the project root.
-const ASSETS = { character: {}, location: {}, scene: {} };
-let CURRENT_ASSET = null;             // set by the loader while an asset folder's files are loading
+// ASSETS.character / .location / .scene / .comic: the manifests, with paths resolved relative to the project root.
+const ASSETS = { character: {}, location: {}, scene: {}, comic: {} };
+let CURRENT_ASSET = null;             // set by the loader while an asset folder's files run
 function asset(meta) {
   const a = CURRENT_ASSET; if (!a) throw new Error('asset() must be called from an asset folder\'s asset.js');
   const at = f => f && (/^(https?:|data:|\/)/.test(f) ? f : `${a.dir}/${f}`);
-  Object.assign(a, meta, { docs: at(meta.docs ?? 'README.md'), refs: (meta.refs || []).map(at), audio: at(meta.audio), files: meta.files || [] });
+  Object.assign(a, meta, {
+    docs: at(meta.docs ?? 'README.md'),
+    refs: (meta.refs || []).map(at),
+    audio: at(meta.audio),
+    illustrated: at(meta.illustrated),
+    files: meta.files || [],
+  });
   ASSETS[a.kind][a.id] = a;
   return a;
 }
@@ -238,60 +1580,272 @@ function asset(meta) {
 const VOICE_CLIPS = {};
 function voiceClips(clips) { const a = CURRENT_ASSET; if (a) VOICE_CLIPS[a.id] = { ...VOICE_CLIPS[a.id], ...clips }; }
 const voiceClipFor = (sceneId, line) => VOICE_CLIPS[sceneId]?.[line.text.replace(/\*/g, '')];
-// Load every asset listed in REGISTRY (browser only): asset.js first, then the files it lists, in order.
-// Scenes come from the series files first (engine/series.js), so each scene's folder is scenes/<series>/<id>.
-async function loadAssets(load) {
-  for (const sid of REGISTRY.series) {
-    CURRENT_SERIES = sid;
-    try { await load(`scenes/${sid}/series.js`); } catch { throw new Error(`scenes/${sid}/series.js is missing (every series folder needs one: see docs/HANDBOOK.md)`); }
+
+// Illustrated comic manifests (written by scripts/illustrate_comic.mjs into comics/<book>/<id>/illustrated/manifest.js).
+const COMIC_ILLUSTRATIONS = {};
+function comicIllustrations(data) {
+  const a = CURRENT_ASSET;
+  if (!a || a.kind !== 'comic') return;
+  const at = f => f && (/^(https?:|data:|\/)/.test(f) ? f : `${a.dir}/${f}`);
+  const normTakes = list => (list || []).map(t => ({ ...t, image: at(t.image) }));
+  const pages = {};
+  for (const [pid, p] of Object.entries(data?.pages || {})) {
+    const panels = {};
+    for (const [panelId, panelData] of Object.entries(p.panels || {})) {
+      panels[panelId] = { ...panelData, image: at(panelData.image), takes: normTakes(panelData.takes) };
+    }
+    pages[pid] = { ...p, image: at(p.image), takes: normTakes(p.takes), panels };
   }
-  CURRENT_SERIES = null;
+  COMIC_ILLUSTRATIONS[a.id] = { ...(data || {}), pages };
+}
+// ---------- loading (browser only) ----------
+// The studio reads every manifest up front (series.js + book.js + asset.js: small) but only loads an asset's code when it is
+// needed: loadAsset('character', 'alma'), requireScene(id), or requireComic(id).
+// Scripts download in parallel but run in the order they were queued (async = false), so an asset's files still run one
+// after another; tiny data: scripts queued between them set CURRENT_ASSET / CURRENT_SERIES / CURRENT_BOOK.
+function runScripts(items) {
+  return Promise.all(items.map(it => new Promise((ok, bad) => {
+    const s = document.createElement('script'); s.async = false;
+    if (typeof it === 'string') { s.src = it; s.onerror = () => bad(new Error('failed to load ' + it)); }
+    else { s.vars = it; s.src = 'data:text/javascript,' + encodeURIComponent('({ CURRENT_ASSET, CURRENT_SERIES, CURRENT_BOOK } = document.currentScript.vars)'); s.onerror = ok; }
+    s.onload = ok; document.body.appendChild(s);
+  })));
+}
+const unset = { CURRENT_ASSET: null, CURRENT_SERIES: null, CURRENT_BOOK: null };
+// Every series & book file, then every asset.js.
+async function loadManifests() {
+  const bookIds = REGISTRY.books || [];
+  await runScripts([
+    ...REGISTRY.series.flatMap(sid => [{ ...unset, CURRENT_SERIES: sid }, `scenes/${sid}/series.js`]),
+    ...bookIds.flatMap(bid => [{ ...unset, CURRENT_BOOK: bid }, `comics/${bid}/book.js`]),
+    unset,
+  ]).catch(e => { throw new Error(`${e.message} (every series needs a series.js and every book needs a book.js: see docs/HANDBOOK.md)`); });
   expandSeries();
-  for (const [kind, key] of [['character', 'characters'], ['location', 'locations'], ['scene', 'scenes']]) {
-    for (const id of REGISTRY[key]) {
-      const dir = kind === 'scene' ? sceneDir(id) : `${key}/${id}`;
-      CURRENT_ASSET = { kind, id, dir };
-      try { await load(`${dir}/asset.js`); } catch { throw new Error(`${dir}/asset.js is missing (every asset folder needs one: see docs/HANDBOOK.md)`); }
-      for (const f of CURRENT_ASSET.files) await load(`${dir}/${f}`);
+  if (typeof expandBooks === 'function') expandBooks();
+  const items = [];
+  for (const [kind, key] of [['character', 'characters'], ['location', 'locations'], ['scene', 'scenes'], ['comic', 'comics']]) {
+    for (const id of (REGISTRY[key] || [])) {
+      const dir = kind === 'scene' ? sceneDir(id) : kind === 'comic' ? comicDir(id) : `${key}/${id}`;
+      items.push({ ...unset, CURRENT_ASSET: { kind, id, dir } }, `${dir}/asset.js`);
     }
   }
-  CURRENT_ASSET = null;
+  await runScripts([...items, unset]).catch(e => { throw new Error(`${e.message} (every asset folder needs an asset.js: see docs/HANDBOOK.md)`); });
 }
+// One asset's code files, once. Resolves when they have run.
+const LOADING = {};
+function loadAsset(kind, id) {
+  const a = ASSETS[kind][id]; if (!a) return Promise.reject(new Error(`unknown ${kind} "${id}"`));
+  const scripts = a.files.map(f => `${a.dir}/${f}`);
+  if (kind === 'comic' && a.illustrated) scripts.push(a.illustrated);
+  return LOADING[kind + ':' + id] ??= runScripts([{ ...unset, CURRENT_ASSET: a }, ...scripts, unset]);
+}
+// Reload a comic's illustrated/manifest.js after a local Gemini refinement run (cache-busted).
+function reloadComicIllustrations(id) {
+  const a = ASSETS.comic[id];
+  if (!a) return Promise.reject(new Error(`unknown comic "${id}"`));
+  const src = a.illustrated || `${a.dir}/illustrated/manifest.js`;
+  return runScripts([{ ...unset, CURRENT_ASSET: a }, `${src}${src.includes('?') ? '&' : '?'}t=${Date.now()}`, unset])
+    .then(() => { a.illustrated = src; return COMIC_ILLUSTRATIONS[id] || null; });
+}
+// What a scene needs: its cast and locations (from its asset.js; a scene without a cast list gets every character and
+// location), the scenes it borrows helpers from (`uses`, followed all the way, in studio load order), any cross-asset
+// `uses` declared by characters/locations (e.g. 'character:jester_fester'), then itself.
+function sceneDeps(id) {
+  const m = ASSETS.scene[id]; if (!m) throw new Error('unknown scene ' + id);
+  const uses = new Set(), follow = sid => (ASSETS.scene[sid]?.uses || []).forEach(dep => { if (!uses.has(dep)) { uses.add(dep); follow(dep); } });
+  follow(id);
+  const scenes = REGISTRY.scenes.filter(sid => uses.has(sid) && sid !== id).concat(id), all = !m.cast;
+  const chars = new Set(), locs = new Set();
+  const addAsset = (kind, aid) => {
+    const bucket = kind === 'character' ? chars : kind === 'location' ? locs : null;
+    if (!bucket || bucket.has(aid)) return;
+    bucket.add(aid);
+    for (const ref of ASSETS[kind]?.[aid]?.uses || []) {
+      const i = ref.indexOf(':');
+      const rk = i >= 0 ? ref.slice(0, i) : kind, rid = i >= 0 ? ref.slice(i + 1) : ref;
+      addAsset(rk, rid);
+    }
+  };
+  for (const sid of scenes) {
+    (ASSETS.scene[sid].cast || []).forEach(c => addAsset('character', c));
+    (ASSETS.scene[sid].locations || []).forEach(l => addAsset('location', l));
+  }
+  return [...REGISTRY.characters.filter(c => all || chars.has(c)).map(c => ['character', c]),
+    ...REGISTRY.locations.filter(l => all || locs.has(l)).map(l => ['location', l]), ...scenes.map(s => ['scene', s])];
+}
+const requireScene = id => Promise.all(sceneDeps(id).map(([kind, aid]) => loadAsset(kind, aid))).then(() => Promise.resolve(SCENES[id]?.ready).then(() => SCENES[id]));
 
-const SCENES = {}, CHARACTERS = {}, LOCATIONS = {};
+// What a comic needs: its cast and locations (defaulting to book.defaults when omitted), transitive `uses`, then itself.
+function comicDeps(id) {
+  const m = ASSETS.comic[id]; if (!m) throw new Error('unknown comic ' + id);
+  const bookMeta = (typeof BOOKS !== 'undefined' && REGISTRY.comicBook?.[id]) ? BOOKS[REGISTRY.comicBook[id]] : null;
+  const chars = new Set(), locs = new Set(), extraComics = new Set();
+  const addAsset = (kind, aid) => {
+    const bucket = kind === 'character' ? chars : kind === 'location' ? locs : kind === 'comic' ? extraComics : null;
+    if (!bucket || bucket.has(aid)) return;
+    bucket.add(aid);
+    for (const ref of ASSETS[kind]?.[aid]?.uses || []) {
+      const i = ref.indexOf(':');
+      const rk = i >= 0 ? ref.slice(0, i) : kind, rid = i >= 0 ? ref.slice(i + 1) : ref;
+      addAsset(rk, rid);
+    }
+  };
+  const cast = m.cast ?? bookMeta?.defaults?.cast ?? [];
+  const locations = m.locations ?? bookMeta?.defaults?.locations ?? [];
+  cast.forEach(c => addAsset('character', c));
+  locations.forEach(l => addAsset('location', l));
+  (m.uses || []).forEach(ref => {
+    const i = ref.indexOf(':');
+    const rk = i >= 0 ? ref.slice(0, i) : 'comic', rid = i >= 0 ? ref.slice(i + 1) : ref;
+    addAsset(rk, rid);
+  });
+  extraComics.delete(id);
+  return [
+    ...REGISTRY.characters.filter(c => chars.has(c)).map(c => ['character', c]),
+    ...REGISTRY.locations.filter(l => locs.has(l)).map(l => ['location', l]),
+    ...(REGISTRY.comics || []).filter(cid => extraComics.has(cid)).map(cid => ['comic', cid]),
+    ['comic', id],
+  ];
+}
+const requireComic = id => Promise.all(comicDeps(id).map(([kind, aid]) => loadAsset(kind, aid))).then(() => COMICS[id]);
+
+// Everything, in the old load order (tests and tools that walk every CHARACTERS / LOCATIONS / SCENES / COMICS entry).
+const loadAll = () => Promise.all([['character', 'characters'], ['location', 'locations'], ['scene', 'scenes'], ['comic', 'comics']].flatMap(([kind, key]) => (REGISTRY[key] || []).map(id => loadAsset(kind, id))));
+
+const SCENES = {}, CHARACTERS = {}, LOCATIONS = {}, COMICS = {};
 let SCENE = null;
 function scene(def) {
   const a = CURRENT_ASSET?.kind === 'scene' ? CURRENT_ASSET : null;
   def.id ??= a?.id; def.title ??= a?.title; def.audio ??= a?.audio; def.music ??= a?.music; def.dialogue ??= a?.dialogue; def.tts ??= a?.tts; def.dir ??= a?.dir;
-  def.shots.sort((x, y) => x[0] - y[0]); def.fps ??= 24; SCENES[def.id] = def; return def;
+  def.intro ??= a?.intro; def.transition ??= a?.transition; def.clay ??= a?.clay; def.fx ??= a?.fx;
+  def.shots.sort((x, y) => x[0] - y[0]); def.fps ??= 24;
+  if (def.intro && typeof applySceneIntro === 'function') applySceneIntro(def, def.intro);
+  if (def.transition && typeof applySceneTransition === 'function') applySceneTransition(def, def.transition);
+  SCENES[def.id] = def; return def;
 }
-function useScene(id) { SCENE = SCENES[id] || null; if (SCENE) { BPM = SCENE.bpm ?? 100; BEAT_OFF = SCENE.beatOffset ?? 0; } return SCENE; }
+function comic(def) {
+  const a = CURRENT_ASSET?.kind === 'comic' ? CURRENT_ASSET : null;
+  const bookId = a ? REGISTRY.comicBook?.[a.id] : def.book;
+  const b = (typeof BOOKS !== 'undefined' && bookId) ? BOOKS[bookId] : null;
+  def.id ??= a?.id;
+  def.book ??= bookId;
+  def.title ??= a?.title;
+  def.dir ??= a?.dir;
+  def.width ??= b?.size?.width ?? 1700;
+  def.height ??= b?.size?.height ?? 2200;
+  def.pages ??= [];
+  COMICS[def.id] = def;
+  return def;
+}
+function sceneCanvasHeight(sc = SCENE) { return H + (sc?.extraBottom || 0); }
+function useScene(id) { SCENE = SCENES[id] || null; if (typeof clearStaticLayers === 'function') clearStaticLayers(); if (typeof clearTransitionCache === 'function') clearTransitionCache(); if (SCENE) { BPM = SCENE.bpm ?? 100; BEAT_OFF = SCENE.beatOffset ?? 0; } return SCENE; }
 
-let GRAIN = null;
-function makeGrain() {
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const c = cv.getContext('2d'), id = c.createImageData(W, H), d = id.data, r = mulberry(5);
-  for (let i = 0; i < d.length; i += 4) { const v = 255 - (r() < .5 ? r() * r() * 22 : 0); d[i] = v; d[i + 1] = v; d[i + 2] = v - 2; d[i + 3] = 255; }
+// Animated 12 fps tiled paper grain (4 small tiles) + cached radial vignette.
+const _GRAIN_SIZE = 256, _GRAIN_SEEDS = [5, 17, 31, 47];
+let _GRAIN_TILES = null;
+const _GRAIN_PATS = new WeakMap(), _VIGNETTES = new WeakMap();
+function _makeGrainTile(seed) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = _GRAIN_SIZE;
+  const c = cv.getContext('2d'), id = c.createImageData(_GRAIN_SIZE, _GRAIN_SIZE), d = id.data, r = mulberry(seed);
+  // Black with baked alpha replaces the costly full-frame multiply pass.
+  // Keep the same random samples/quantization as the old tile; only its subtle blue-channel tint is omitted.
+  for (let i = 0; i < d.length; i += 4) { const v = 255 - (r() < .5 ? r() * r() * 22 : 0); d[i + 3] = 255 - Math.round(v); }
   c.putImageData(id, 0, 0);
-  const g = c.createRadialGradient(W / 2, H / 2, H * .5, W / 2, H / 2, H * 1.1); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(110,80,70,.30)');
-  c.fillStyle = g; c.fillRect(0, 0, W, H);
   return cv;
 }
-
-// Paint one complete frame with any painter fn(): resets per-frame state, then paper grain + vignette, then overlays.
-// Scenes go through drawFrame(); the studio's character / location views call paintFrame() directly.
-function paintFrame(t, fn, { transparent = false } = {}) {
-  T = t; boilSeed(t); OVERLAYS = []; CAM = null; JIT = 0;
-  X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.globalCompositeOperation = 'source-over';
-  if (transparent) X.clearRect(0, 0, W, H);
-  else { X.fillStyle = '#1E1418'; X.fillRect(0, 0, W, H); }
-  X.save(); fn(t); X.restore();
-  CAM = null; JIT = 0; X.setTransform(1, 0, 0, 1, 0, 0);
-  if (!transparent) {
-    if (!GRAIN) GRAIN = makeGrain();
-    X.globalCompositeOperation = 'multiply'; X.drawImage(GRAIN, 0, 0); X.globalCompositeOperation = 'source-over';
+function _grainPatterns() {
+  if (!_GRAIN_TILES) _GRAIN_TILES = _GRAIN_SEEDS.map(_makeGrainTile);
+  let pats = _GRAIN_PATS.get(X);
+  if (!pats) { pats = _GRAIN_TILES.map(cv => X.createPattern(cv, 'repeat')); _GRAIN_PATS.set(X, pats); }
+  return pats;
+}
+function _vignetteGrad() {
+  let g = _VIGNETTES.get(X);
+  if (!g) {
+    g = X.createRadialGradient(W / 2, H / 2, H * .5, W / 2, H / 2, H * 1.1);
+    g.addColorStop(0, 'rgba(110,80,70,0)'); g.addColorStop(1, 'rgba(110,80,70,.28)');
+    _VIGNETTES.set(X, g);
   }
-  flushOverlays();
+  return g;
+}
+function drawPaperFinish(t, activeSc = SCENE) {
+  const st = typeof fxStyle === 'function' ? fxStyle(activeSc) : (typeof fxEnabled === 'function' && fxEnabled('clay', activeSc) ? 'clay' : 'hand-drawn');
+  const isClay = st === 'clay';
+  const isStory = st === 'storybook';
+  if (isStory && typeof drawStorybookPaper === 'function') {
+    drawStorybookPaper((activeSc?.grain ?? 1) * .46);
+    return;
+  }
+  const gAmt = (activeSc?.grain ?? 1) * (isClay ? .32 : 1), vAmt = activeSc?.vignette ?? 1;
+  if (gAmt > .01) {
+    const f = Math.floor(t * (isClay ? 24 : BOIL) + 1e-6), pat = _grainPatterns()[((f % 4) + 4) % 4];
+    const ox = Math.floor(hash(f * 3.17 + 1) * _GRAIN_SIZE), oy = Math.floor(hash(f * 7.31 + 5) * _GRAIN_SIZE);
+    X.save();
+    X.globalCompositeOperation = 'source-over';
+    if (gAmt < .999) X.globalAlpha = clamp(gAmt);
+    X.translate(-ox, -oy);
+    X.fillStyle = pat;
+    X.fillRect(ox, oy, W, H);
+    X.restore();
+  }
+  if (vAmt > .01) {
+    X.save();
+    X.globalCompositeOperation = 'source-over';
+    if (vAmt < .999) X.globalAlpha = clamp(vAmt);
+    X.fillStyle = _vignetteGrad();
+    X.fillRect(0, 0, W, H);
+    X.restore();
+  }
+}
+
+// Paint one complete frame with any painter fn(): resets per-frame state, then colour grade, paper grain + vignette, then overlays.
+// Scenes go through drawFrame(); the studio's character / location views call paintFrame() directly.
+function paintFrame(t, fn, { transparent = false, scene: activeSc = null } = {}) {
+  if (typeof _trackCtx === 'function') _trackCtx(X);
+  if (typeof _syncCharacterRigWrappers === 'function') _syncCharacterRigWrappers();
+  const fullH = X.canvas.height || H;
+  const extraH = activeSc?.extraBottom || 0;
+  const prevActiveSc = _ACTIVE_SCENE;
+  _ACTIVE_SCENE = activeSc;
+  T = t; boilSeed(t); OVERLAYS = []; CAM = null; JIT = 0; LIGHT = null; GRADE = null; CLAY_STYLE = null; STORYBOOK_STYLE = null;
+  try {
+    X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.globalCompositeOperation = 'source-over';
+    if (transparent) X.clearRect(0, 0, W, fullH);
+    else { X.fillStyle = '#1E1418'; X.fillRect(0, 0, W, fullH); }
+    X.save();
+    if (extraH > 0) { X.beginPath(); X.rect(0, 0, W, H); X.clip(); }
+    const activeStyle = typeof fxStyle === 'function' ? fxStyle(activeSc) : 'hand-drawn';
+    const isNativeClay = !!(activeSc && (activeSc.style === 'clay' || activeSc.fx?.style === 'clay' || activeSc.clay || activeSc.fx?.clay));
+    const isNativeStory = !!(activeSc && (activeSc.style === 'storybook' || activeSc.fx?.style === 'storybook' || activeSc.storybook || activeSc.fx?.storybook));
+    const autoClayScene = !!(activeSc && !isNativeClay && activeStyle === 'clay');
+    const autoStoryScene = !!(activeSc && !isNativeStory && activeStyle === 'storybook');
+    X.save();
+    if (autoClayScene && typeof withClayStyle === 'function') withClayStyle(null, () => fn(t));
+    else if (autoStoryScene && typeof withStorybookStyle === 'function') withStorybookStyle(null, () => fn(t));
+    else fn(t);
+    X.restore();
+    CAM = null; JIT = 0; LIGHT = null; CLAY_STYLE = null; STORYBOOK_STYLE = null; X.setTransform(1, 0, 0, 1, 0, 0);
+    if (!transparent) {
+      applyGrade();
+      drawPaperFinish(t, activeSc);
+    } else GRADE = null;
+    flushOverlays();
+    X.restore();
+    if (extraH > 0 && fullH > H) {
+      X.save();
+      X.setTransform(1, 0, 0, 1, 0, 0);
+      X.globalAlpha = 1;
+      X.globalCompositeOperation = 'source-over';
+      X.fillStyle = '#000000';
+      X.fillRect(0, H, W, fullH - H);
+      if (typeof activeSc.drawFooter === 'function') activeSc.drawFooter(t, 0, H, W, fullH - H);
+      X.restore();
+    }
+  } finally {
+    _ACTIVE_SCENE = prevActiveSc;
+    CLAY_STYLE = null;
+    STORYBOOK_STYLE = null;
+  }
 }
 
 // The shot playing at scene time t: { index, t0, end, fn }.
@@ -304,8 +1858,9 @@ function drawFrame(t, sc = SCENE) {
   paintFrame(t, () => {
     if (!sc) { X.fillStyle = '#fff'; X.font = '40px sans-serif'; X.fillText('no scene loaded', 80, 100); return; }
     const tt = clamp(t, 0, sc.duration - 1e-6), sh = shotAt(sc, tt);
+    if (typeof drawShotTransitionIfActive === 'function' && drawShotTransitionIfActive(sc, tt, sh)) return;
     sh.fn(tt, tt - sh.t0, sh.end - sh.t0);
-  });
+  }, { scene: sc });
 }
 
 
@@ -885,7 +2440,8 @@ function jugglerBall(x, y, r, col, rot = 0) {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -900,6 +2456,7 @@ asset({
   title: 'Princess Pearl',
   logline: 'A plush rainbow dolphin who rules from the throne. Regal, easily bored, zero patience for chicken jokes.',
   files: ['princess_pearl.js', '../fighting-poses.js'],
+  uses: ['character:jester_fester'],            // shares jfEmote()
   docs: 'README.md',
   refs: ['reference.webp'],
   voice: {
@@ -1286,7 +2843,8 @@ CHARACTERS.princess_pearl = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -2174,7 +3732,8 @@ CHARACTERS.safadi = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -2795,7 +4354,8 @@ CHARACTERS.alma = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -3233,7 +4793,8 @@ CHARACTERS.dragon = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -3700,7 +5261,8 @@ CHARACTERS.housam = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -3788,7 +5350,7 @@ function danny(x, y, s, o = {}) {
       dnLimb([shoulder, joint, end], .89, DN.skin, lw);
       const cuff = mixPt(shoulder, joint, .6);
       dnLimb([shoulder, cuff], 1.53, DN.jersey, lw);
-      
+
       line([[cuff[0] - sd * .61, cuff[1]], [cuff[0] + sd * .61, cuff[1]]], { stroke: DN.yellow, lw: .3 });
       const angle = Math.atan2(end[1] - joint[1], end[0] - joint[0]);
       dnHand(end, angle, sd, pose, lw);
@@ -3853,6 +5415,16 @@ function dnShoe(p, sd, lw) {
 }
 
 function dnHand(p, ang, sd, pose, lw) {
+  if (pose === 'thumb') {
+    // Keep the thumb upright in body space so the gesture reads at any wrist angle.
+    X.save(); X.translate(p[0], p[1]);
+    shape([[-.65, .6], [.6, .6], [.85, .2], [.75, -.5], [.05, -.6],
+      [-.05, -1.55], [-.35, -1.85], [-.65, -1.5], [-.65, -.35], [-.9, .1]],
+      { fill: DN.skin, stroke: DN.ink, lw, smooth: .4 });
+    for (const y of [-.15, .15, .4]) line([[.15, y], [.65, y]], { stroke: DN.skinShade, lw: .1 });
+    X.restore();
+    return;
+  }
   X.save(); X.translate(p[0], p[1]); X.rotate(ang); if (sd < 0) X.scale(1, -1);
   const palm = [[-.2, -.48], [.35, -.54], [.79, -.3], [.9, .16], [.56, .55], [0, .49]];
   shape(palm, { fill: DN.skin, stroke: DN.ink, lw, smooth: .7 });
@@ -4271,7 +5843,8 @@ CHARACTERS.danny = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -4286,6 +5859,7 @@ asset({
   title: 'Doctor Sami',
   logline: 'A smart and humble doctor (and Professor Safadi\'s twin brother!) who educates kids about health in a funny way.',
   files: ['sami.js', '../fighting-poses.js'],                           // code, in load order
+  uses: ['character:safadi'],                   // shares sfChiton / sfWreath / sfSandal for greek outfit
   docs: 'README.md',                            // description, look, personality, rig API
   refs: ['reference.jpeg'],                      // reference art in this folder
   voice: {
@@ -4956,7 +6530,8 @@ CHARACTERS.sami = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -4992,8 +6567,11 @@ const JE = {
   skin: '#F4C09E', skinDk: '#CC8F76', cheek: '#DE9991', nose: '#BB806A',
   hair: '#543722', hairDk: '#331F12', hairLt: '#80583A',
   shirt: '#F5D6D9', shirtDk: '#DDB0BC',
-  skirtBase: '#DFA4AE', skirtTulle: '#F1C1C8',
-  shoe: '#F2B8C6', shoeTop: '#E6A5B5', shoeSole: '#FFFFFF', sock: '#FFFFFF',
+  skirtBase: '#DFA4AE', skirtTulle: '#F1C1C8', skirtShade: '#C98A97',
+  pants: '#6E5B85', pantsDk: '#524166', pantsLt: '#907CA8',
+  winterPants: '#5F507A', winterPantsDk: '#473A5E', winterPantsLt: '#8674A2',
+  shoe: '#F2B8C6', shoeDk: '#D48C9F', shoeLt: '#FAD4DF', shoeIn: '#8F5868',
+  shoeSole: '#FFFFFF', shoeSoleShade: '#E2DCD9', sock: '#FFFFFF', sockShade: '#DFD9D4',
   clip: '#DFA0C4',
   eyeW: '#FFFFFF', iris: '#201C19', lash: '#140A05', brow: '#302924', mouth: '#9C3D49', lip: '#D68A92', tongue: '#E88494', teeth: '#FFFFFF',
   graphic: { butterfly: '#D66D9F', flowerY: '#F0E675', flowerG: '#9BD687', flowerB: '#688AB5', flowerP: '#F2A2CA' }
@@ -5002,48 +6580,49 @@ const JE = {
 function jenna(x, y, s, o = {}) {
   s *= JENNA_SCALE;
   const t = o.t ?? T, A = {}, lw = clamp(s * .12, 1.2, 5.0) / s;
+  const winter = o.outfit === 'winter';
   X.save(); X.translate(x, y); X.scale(s * (o.flip ? -1 : 1), s);
-  
+
   const air = o.jump || 0;
   if (!o.noShadow) { const f = 1 - clamp(air / 14) * .55; ellipse(0, .12, 3.2 * f, .6 * f, { fill: 'rgba(40,20,30,.28)', stroke: null }); }
 
   X.translate(0, -air);
   if (o.sq) X.scale(1 + o.sq * .55, 1 - o.sq);
+  const cs = Math.cos(o.spin || 0), back = cs < 0;
+  if (o.spin) X.scale(Math.sign(cs || 1) * Math.max(.14, Math.abs(cs)), 1);
 
   withBoil(o.boil ?? .7, () => {
     // Reference proportions: expressive child face and a knee-length tulle skirt.
     const hipY = -10.0 + (o.dy || 0), lean = o.lean || 0, cl = Math.cos(lean), sl = Math.sin(lean);
     const tl = (px, py) => [px * cl - py * sl, hipY + px * sl + py * cl];
     const headT = () => { X.translate(0, hipY); X.rotate(lean); X.translate(0, -6.0); X.rotate(o.tilt || 0); X.translate(0, -6.35); };
+    const swing = o.hairSwing || 0;
 
-    // Legs
+    // Legs (fitted pants under the skirt, ribbed socks tucked cleanly into slip-on shoes)
     [[-1, o.footL || [-1.25, -.65]], [1, o.footR || [1.25, -.65]]].forEach(([sd, f]) => {
       const hp = tl(sd * 1.1, 0), { joint, end } = ik2(hp, f, 4.75, 4.75, [sd * .15, 1]);
-      jeLimb([hp, joint, end], 1.6, JE.skin, lw);
-      jeSockAndShoe(end, sd, lw);
+      jeLegAndShoe(hp, joint, end, sd, lw, back, winter);
       A[sd < 0 ? 'footL' : 'footR'] = toPx(end[0], end[1]);
     });
 
-    // Torso & Skirt
+    // Torso, Pants Waist & Skirt
     X.save(); X.translate(0, hipY); X.rotate(lean);
     // Neck
-    shape([[-.95, -8.3], [.95, -8.3], [1.15, -6.7], [0, -6.3], [-1.15, -6.7]], { fill: JE.skin, stroke: JE.ink, lw, smooth: .4 });
-    shape([[-.95, -8.3], [.95, -8.3], [.9, -7.5], [0, -7.15]], { fill: JE.skinDk, stroke: null, smooth: .4 });
-    // Skirt back/underskirt
-    const skirtW = 3.65;
-    const skirtL = 5.5; 
-    shape([[-2.5, -0.5], [2.5, -0.5], [skirtW, skirtL], [-skirtW, skirtL]], { fill: JE.skirtBase, stroke: JE.ink, lw, smooth: .2 });
-    // Tulle skirt layers
-    shape([[-2.5, -0.5], [2.5, -0.5], [skirtW + 0.3, skirtL + 0.3], [-(skirtW + 0.3), skirtL + 0.3]], { fill: rgba(JE.skirtTulle, .85), stroke: JE.ink, lw, smooth: .2 });
-    X.save();
-    tracePath([[-2.5, -.5], [2.5, -.5], [skirtW + .3, skirtL + .3], [-skirtW - .3, skirtL + .3]], true, .2); X.clip();
-    for (let i = -4; i <= 4; i++) {
-      line([[i * .53, 0], [i * .85, skirtL + .4]], { stroke: rgba(JE.skirtBase, .6), lw: .22 });
-      line([[i * .53 + .12, 0], [i * .85 + .17, skirtL + .4]], { stroke: rgba('#FFF3EF', .45), lw: .14 });
+    const neckTop = back ? -9.4 : -8.3;
+    shape([[-.95, neckTop], [.95, neckTop], [1.15, -6.7], [0, -6.3], [-1.15, -6.7]], { fill: JE.skin, stroke: JE.ink, lw, smooth: .4 });
+    shape([[-.95, neckTop], [.95, neckTop], [.9, back ? -8.0 : -7.5], [0, back ? -7.75 : -7.15]], { fill: JE.skinDk, stroke: null, smooth: .4 });
+    // Fitted pants pelvis/hip section under the skirt (or winter snow pants)
+    const hipCol = winter ? JE.winterPants : JE.pants;
+    const hipDk = winter ? JE.winterPantsDk : JE.pantsDk;
+    shape([[-2.2, -1.05], [2.2, -1.05], [2.25, .95], [.9, 1.3], [0, .9], [-.9, 1.3], [-2.25, .95]],
+      { fill: hipCol, stroke: JE.ink, lw, smooth: .28 });
+    line([[0, -.45], [0, .85]], { stroke: hipDk, lw: lw * .7 });
+    if (!winter) {
+      jeSkirt(lw, o.seated, o.spin || 0);
     }
-    X.restore();
-    // Shirt
-    X.save(); X.scale(1.4, 1.15); jeShirt(lw / 1.4); X.restore();
+    // Clothing is drawn inside the torso transform, so it follows every pose.
+    if (winter) jeWinterJacket(lw, back, o.zip ?? 1);
+    else { X.save(); X.scale(1.4, 1.15); jeShirt(lw / 1.4, back); X.restore(); }
     A.chest = toPx(0, -5.5); A.belly = toPx(0, -2);
     X.restore();
 
@@ -5052,28 +6631,31 @@ function jenna(x, y, s, o = {}) {
     // Arms (in front)
     [[-1, o.handL || tl(hasGiraffe ? -1.6 : -2.65, hasGiraffe ? -3.4 : -1.1), o.handPoseL || (hasGiraffe ? 'grip' : 'hip')], [1, o.handR || tl(2.65, -1.1), o.handPoseR || 'hip']].forEach(([sd, tg, pose]) => {
       const sh = tl(sd * 3.0, -6.3), { joint, end } = ik2(sh, tg, 3.5, 3.5, [sd * 1, 0.5]);
-      jeLimb([sh, joint, end], 1.05, JE.skin, lw);
+      jeLimb([sh, joint, end], winter ? 1.8 : 1.05, winter ? '#C881A4' : JE.skin, lw);
       // Sleeve (over upper arm)
-      const slvEnd = mixPt(sh, joint, .45);
+      const slvEnd = winter ? mixPt(joint, end, .88) : mixPt(sh, joint, .45);
       const slvW = 1.65;
-      line([sh, slvEnd], { stroke: JE.ink, lw: slvW + lw * 2, lineCap: 'round' });
-      line([sh, slvEnd], { stroke: JE.shirt, lw: slvW, lineCap: 'round' });
+      if (!winter) {
+        line([sh, slvEnd], { stroke: JE.ink, lw: slvW + lw * 2, lineCap: 'round' });
+        line([sh, slvEnd], { stroke: JE.shirt, lw: slvW, lineCap: 'round' });
+      }
       const sleeveAngle = Math.atan2(joint[1] - sh[1], joint[0] - sh[0]);
       const cuff = [-Math.sin(sleeveAngle) * slvW * .46, Math.cos(sleeveAngle) * slvW * .46];
-      line([[slvEnd[0] - cuff[0], slvEnd[1] - cuff[1]], [slvEnd[0] + cuff[0], slvEnd[1] + cuff[1]]], { stroke: JE.shirtDk, lw: lw * .8 });
+      line([[slvEnd[0] - cuff[0], slvEnd[1] - cuff[1]], [slvEnd[0] + cuff[0], slvEnd[1] + cuff[1]]], { stroke: winter ? '#935575' : JE.shirtDk, lw: lw * .8 });
       // Hand
       const ang = Math.atan2(end[1] - joint[1], end[0] - joint[0]);
       if (sd < 0 && hasGiraffe) {
         X.save(); X.translate(end[0] + .3, end[1]); X.rotate(lean);
-        jeGiraffe(lw); A.giraffe = toPx(0, -2.55); X.restore();
+        jeGiraffe(lw, back); A.giraffe = toPx(0, -2.55); X.restore();
         jeHand(end, 0, sd, 'grip', lw);
       } else jeHand(end, ang, sd, pose, lw);
       A[sd < 0 ? 'handL' : 'handR'] = toPx(end[0] + Math.cos(ang)*.5, end[1] + Math.sin(ang)*.5);
     });
 
-    // Head
+    // Head: face and front waves (or draped headscarf for modesty), or the back of her head while twirling.
     X.save(); headT(); X.scale(1.25, 1.25);
-    jeHead(o, t, lw, A);
+    if (back) jeBackHead(lw, A, swing, o.headscarf);
+    else jeHead(o, t, lw, A, swing);
     A.top = toPx(0, -4.6);
     X.restore();
 
@@ -5082,25 +6664,218 @@ function jenna(x, y, s, o = {}) {
   return A;
 }
 
+// Optional winter outfit; the default model and all existing poses stay the same.
+function jeWinterJacket(lw, back, zip) {
+  const body = [[-1,-7.4],[-2.6,-6.9],[-3.05,-5.9],[-2.65,-3.8],[-2.45,-1.4],[-2.7,.3],[-1.8,.7],[1.8,.7],[2.7,.3],[2.45,-1.4],[2.65,-3.8],[3.05,-5.9],[2.6,-6.9],[1,-7.4]];
+  shape(body, {fill:'#C881A4',stroke:JE.ink,lw,smooth:.32});
+  shape([[-1,-7.4],[-1.5,-6.7],[0,-5.9],[1.5,-6.7],[1,-7.4],[0,-7]], {fill:'#E9B3CC',stroke:JE.ink,lw:lw*.75,smooth:.2});
+  for (const y of [-4.7,-2.7,-.7]) line([[-2.4,y],[0,y+.15],[2.4,y]], {stroke:'#AF6A8E',lw:.12,smooth:true});
+  line([[-2.5,.25],[0,.5],[2.5,.25]],{stroke:'#935575',lw:.3,smooth:true});
+  if (back) return;
+  line([[0,-6.2],[0,.35]],{stroke:'#FFF1D8',lw:.16});
+  const zy=lerp(.1,-6,clamp(zip));
+  ellipse(0,zy,.2,.32,{fill:'#F7D58C',stroke:JE.ink,lw:lw*.65});
+  for (const sd of [-1,1]) line([[sd*.9,-2.9],[sd*1.9,-1.6]],{stroke:'#935575',lw:.18});
+}
+
+// Layered knee-length pleated tulle skirt worn over her pants.
+function jeSkirt(lw, seated = false, spin = 0) {
+  const flare = spin ? .45 * Math.abs(Math.sin(spin)) : 0;
+  const skirtW = (seated ? 4.15 : 3.65) + flare;
+  const skirtL = seated ? 2.55 : 4.85;
+  const tulleW = skirtW + .32, tulleL = skirtL + .32;
+  // Softly waved hem builder so the pleats feel light and gathered rather than rigid.
+  const wavedHem = (w, y, amp, count) => {
+    const pts = [];
+    for (let i = 0; i <= count; i++) {
+      const u = i / count, x = lerp(w, -w, u);
+      const dy = Math.sin(u * count * Math.PI) * amp - .08 * Math.cos((u - .5) * Math.PI);
+      pts.push([x, y + dy]);
+    }
+    return pts;
+  };
+  // Opaque pink underskirt (slightly shorter so the sheer tulle hem shows past it)
+  const underPts = [[-2.4, -.55], [2.4, -.55], [skirtW * .95, skirtL - .28], ...wavedHem(skirtW * .95, skirtL - .22, .08, 10), [-skirtW * .95, skirtL - .28]];
+  shape(underPts, { fill: JE.skirtBase, stroke: rgba(JE.ink, .45), lw: lw * .75, smooth: .25 });
+  // Translucent pleated tulle outer layer
+  const tullePts = [[-2.48, -.55], [2.48, -.55], [tulleW * .88, tulleL * .52], ...wavedHem(tulleW, tulleL, .13, 12), [-tulleW * .88, tulleL * .52]];
+  shape(tullePts, { fill: rgba(JE.skirtTulle, .84), stroke: JE.ink, lw, smooth: .25 });
+  X.save();
+  tracePath(tullePts, true, .25); X.clip();
+  withBoil(0, () => {
+    // Gathered waist shadow
+    shape(rectPts(-3, -.65, 6, .75), { fill: rgba(JE.skirtShade, .28), stroke: null });
+    // Soft vertical pleat shadows and airy highlights
+    for (let i = -5; i <= 5; i++) {
+      const topX = i * .45, botX = i * (tulleW / 5.2);
+      line([[topX, -.4], [lerp(topX, botX, .55), tulleL * .55], [botX, tulleL + .25]], { stroke: rgba(JE.skirtShade, .5), lw: .18, smooth: true });
+      line([[topX + .11, -.35], [lerp(topX, botX, .55) + .14, tulleL * .55], [botX + .18, tulleL + .25]], { stroke: rgba('#FFF6F3', .55), lw: .12, smooth: true });
+    }
+    // Delicate sheer hem trim band
+    line(wavedHem(tulleW + .1, tulleL - .24, .1, 12), { stroke: rgba('#FFF8F6', .5), lw: .16, smooth: true });
+  });
+  X.restore();
+  // Elastic gathered waistband tucked under the shirt hem
+  shape([[-2.48, -.68], [2.48, -.68], [2.52, -.22], [0, -.12], [-2.52, -.22]], { fill: JE.skirtBase, stroke: JE.ink, lw: lw * .8, smooth: .25 });
+}
+
 function jeLimb(pts, w, col, lw) {
   if (JIT) { const a = JIT / pxScale(); pts = pts.map(p => [p[0] + jit(a), p[1] + jit(a)]); }
   line(pts, { stroke: JE.ink, lw: w + lw * 2, lineJoin: 'round', lineCap: 'round' });
   line(pts, { stroke: col, lw: w, lineJoin: 'round', lineCap: 'round' });
 }
 
-function jeSockAndShoe(a, sd, lw) {
-  X.save(); X.translate(a[0], a[1]); X.scale(sd * 1.15, 1);
-  // Sock
-  shape(rectPts(-.7, -1.8, 1.4, 1.8), { fill: JE.sock, stroke: JE.ink, lw });
-  line([[-.7, -1.8], [.7, -1.8]], { stroke: '#DAD6D1', lw: .2 });
-  for (let i = -2; i <= 2; i++) line([[i * .22, -1.75], [i * .22, -1.4]], { stroke: '#DAD6D1', lw: .06 });
-  // Shoe (slip-on)
-  shape([[-.9, -.2], [-.75, -1.0], [-.2, -1.2], [.5, -1.1], [1.1, -.4], [1.2, .4], [.9, .6], [-.2, .6], [-.9, .4]], { fill: JE.shoe, stroke: JE.ink, lw, smooth: .6 });
-  // Sole
-  line([[-1.0, .3], [1.2, .3]], { stroke: JE.ink, lw: lw });
-  shape([[-1.0, .3], [1.2, .3], [.9, .6], [-.2, .6], [-.9, .4]], { fill: JE.shoeSole, stroke: null, smooth: .4 });
-  // Elastic detail
-  shape([[0, -1.1], [.2, -.8], [.4, -1.1]], { fill: '#E6A8B8', stroke: null });
+// Sculpted pant leg + ribbed white sock + enclosed pink slip-on sneaker.
+// The pant leg stops at the ankle hem and the sock terminates inside the shoe collar,
+// so neither the leg nor the foot can ever poke through the shoe.
+function jeLegAndShoe(hp, joint, end, sd, lw, back = false, winter = false) {
+  const unitVec = (a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1;
+    return [dx / d, dy / d, d];
+  };
+  const [u1x, u1y] = unitVec(hp, joint);
+  const [u2x, u2y, d2] = unitVec(joint, end);
+  // Perpendiculars oriented so +n points screen-right when the leg hangs downward (u = [0, 1]).
+  const n1 = [u1y, -u1x], n2 = [u2y, -u2x];
+  let nmx = n1[0] + n2[0], nmy = n1[1] + n2[1];
+  const nml = Math.hypot(nmx, nmy);
+  const nm = nml > .2 ? [nmx / nml, nmy / nml] : n2;
+
+  const shinAng = Math.atan2(u2y, u2x) - Math.PI / 2;
+  // Stop pant hem cleanly above the shoe collar (winter snow pants sit slightly lower over the ankle).
+  const cuffUp = Math.min(winter ? .62 : .98, d2 * .42);
+  const ankle = [end[0] - u2x * cuffUp, end[1] - u2y * cuffUp];
+  // Keep shoe flat when planted on the floor; tilt smoothly with the shin when lifted (skip/jump/kick).
+  const liftK = clamp((-end[1] - .95) / 1.4);
+  const shoeRot = clamp(shinAng, -1.2, 1.2) * liftK * .85;
+
+  // 1. Back rim & shaded interior opening of the shoe (drawn behind the sock so the sock enters the shoe).
+  X.save(); X.translate(end[0], end[1]); X.rotate(shoeRot); X.scale(sd, 1);
+  if (!back) {
+    shape([[-.92, -.48], [-.78, -.82], [-.15, -.88], [.48, -.78], [.62, -.42], [-.72, -.32]],
+      { fill: JE.shoeDk, stroke: JE.ink, lw: lw * .9, smooth: .55 });
+    ellipse(-.1, -.54, .62, .24, { fill: JE.shoeIn, stroke: null });
+  }
+  X.restore();
+
+  // 2. Ribbed white sock: starts just under the pant cuff and stops INSIDE the shoe collar (never reaches the sole).
+  const sockLen = Math.max(.35, cuffUp + .08);
+  const sockHalfW = .54;
+  X.save();
+  X.translate(ankle[0], ankle[1]);
+  X.rotate(shinAng);
+  const sockPts = [[-sockHalfW, -.15], [sockHalfW, -.15], [sockHalfW * .95, sockLen], [-sockHalfW * .95, sockLen]];
+  shape(sockPts, { fill: JE.sock, stroke: JE.ink, lw: lw * .9, smooth: .15 });
+  X.save(); tracePath(sockPts, true, .15); X.clip();
+  withBoil(0, () => {
+    // Soft cylindrical shade on the inner edge of the sock
+    shape(rectPts(sd < 0 ? sockHalfW * .25 : -sockHalfW, -.2, sockHalfW * .75, sockLen + .3),
+      { fill: rgba(JE.sockShade, .65), stroke: null });
+    // Ribbed knit texture lines
+    for (let i = -2; i <= 2; i++) {
+      line([[i * .19, -.05], [i * .19, sockLen * .85]], { stroke: rgba('#C7C0BA', .7), lw: .055 });
+    }
+  });
+  X.restore();
+  X.restore();
+
+  // 3. Articulated tapered pant leg (covers hip → knee → ankle cuff).
+  const pFill = winter ? JE.winterPants : JE.pants;
+  const pDk = winter ? JE.winterPantsDk : JE.pantsDk;
+  const pLt = winter ? JE.winterPantsLt : JE.pantsLt;
+  const wHip = winter ? 1.15 : .98, wKnee = winter ? 1.02 : .78, wAnkle = winter ? .92 : .64;
+  const midUp = mixPt(hp, joint, .5), midDn = mixPt(joint, ankle, .5);
+  const wMidUp = lerp(wHip, wKnee, .48), wMidDn = lerp(wKnee, wAnkle, .52);
+  const ptOff = (p, n, d) => [p[0] + n[0] * d, p[1] + n[1] * d];
+  const pantPts = [
+    ptOff(hp, n1, wHip), ptOff(midUp, n1, wMidUp), ptOff(joint, nm, wKnee), ptOff(midDn, n2, wMidDn), ptOff(ankle, n2, wAnkle),
+    ptOff(ankle, n2, -wAnkle), ptOff(midDn, n2, -wMidDn), ptOff(joint, nm, -wKnee), ptOff(midUp, n1, -wMidUp), ptOff(hp, n1, -wHip),
+  ];
+  shape(pantPts, { fill: pFill, stroke: JE.ink, lw, smooth: .22 });
+  X.save(); tracePath(pantPts, true, .22); X.clip();
+  withBoil(0, () => {
+    // Inner-side cylindrical shading along the leg
+    const shadeSide = -sd;
+    const shPts = [
+      ptOff(hp, n1, shadeSide * wHip * 1.15), ptOff(joint, nm, shadeSide * wKnee * 1.15), ptOff(ankle, n2, shadeSide * wAnkle * 1.15),
+      ptOff(ankle, n2, shadeSide * wAnkle * .25), ptOff(joint, nm, shadeSide * wKnee * .2), ptOff(hp, n1, shadeSide * wHip * .2),
+    ];
+    shape(shPts, { fill: rgba(pDk, .65), stroke: null, smooth: .25 });
+    // Soft outer fabric highlight seam
+    line([ptOff(hp, n1, sd * wHip * .42), ptOff(joint, nm, sd * wKnee * .42), ptOff(ankle, n2, sd * wAnkle * .38)],
+      { stroke: rgba(pLt, .55), lw: winter ? .22 : .16, smooth: true });
+    // Subtle knee fabric crease
+    line([ptOff(joint, nm, -.45), ptOff(joint, nm, .45)], { stroke: rgba(pDk, .45), lw: .09 });
+  });
+  X.restore();
+  // Neat hemmed pant cuff overlapping the top of the sock
+  X.save(); X.translate(ankle[0], ankle[1]); X.rotate(shinAng);
+  const cw = wAnkle + (winter ? .12 : .07), ch = winter ? .44 : .32;
+  shape([[-cw, -ch], [cw, -ch], [cw * .98, .08], [0, .14], [-cw * .98, .08]],
+    { fill: pFill, stroke: JE.ink, lw: lw * .9, smooth: .2 });
+  line([[-cw * .82, -.05], [0, 0], [cw * .82, -.05]], { stroke: rgba(pDk, .7), lw: .07, smooth: true });
+  X.restore();
+
+  // 4. Detailed pink slip-on sneaker with crisp enclosed white rubber cupsole.
+  jeShoe(end, sd, lw, back, shoeRot);
+}
+
+// Slip-on sneaker seen at a natural 3/4 stance (front) or heel counter view (back).
+// Sole bottom sits at y = +0.65 so planted feet at end[1] = -0.65 rest flush on y = 0.
+function jeShoe(a, sd, lw, back = false, rot = 0) {
+  X.save(); X.translate(a[0], a[1]); X.rotate(rot); X.scale(sd, 1);
+  if (back) {
+    // Back/heel view when twirling away from camera
+    const upper = [[-.86, -.52], [-.35, -.72], [.35, -.72], [.86, -.52], [.96, .26], [.88, .58], [0, .66], [-.88, .58], [-.96, .26]];
+    shape(upper, { fill: JE.shoe, stroke: JE.ink, lw, smooth: .45 });
+    // Padded collar rim
+    line([[-.84, -.5], [0, -.68], [.84, -.5]], { stroke: JE.shoeDk, lw: .18, smooth: true });
+    // Center heel counter seam & reinforced patch
+    shape([[-.42, -.62], [.42, -.62], [.5, .28], [-.5, .28]], { fill: rgba(JE.shoeDk, .32), stroke: null, smooth: .25 });
+    line([[0, -.68], [0, .28]], { stroke: JE.shoeDk, lw: lw * .75 });
+    // Crisp white rubber sole wrap
+    const sole = [[-.96, .24], [0, .3], [.96, .24], [.9, .58], [0, .66], [-.9, .58]];
+    shape(sole, { fill: JE.shoeSole, stroke: JE.ink, lw, smooth: .3 });
+    line([[-.88, .52], [0, .58], [.88, .52]], { stroke: JE.shoeSoleShade, lw: .11, smooth: true });
+    X.restore();
+    return;
+  }
+
+  // Front/3/4 pink canvas slip-on sneaker: outer silhouette completely encloses the foot.
+  const upper = [
+    [-.94, -.44], [-.66, -.44], [-.18, -.52], [.38, -.68], [.78, -.42],
+    [1.24, -.1], [1.46, .18], [1.44, .46], [1.14, .62], [-.15, .65], [-.92, .56], [-1.04, .26],
+  ];
+  shape(upper, { fill: JE.shoe, stroke: JE.ink, lw, smooth: .48 });
+
+  // Soft shading, highlight sheen, elastic gusset & vamp stitch clipped cleanly to the shoe upper
+  X.save(); tracePath(upper, true, .48); X.clip();
+  withBoil(0, () => {
+    // Lower quarter shadow for 3D roundness
+    shape([[-1.1, .02], [1.55, .12], [1.55, .42], [-1.1, .42]], { fill: rgba(JE.shoeDk, .35), stroke: null });
+    // Soft glossy toe-box highlight
+    ellipse(.68, -.12, .48, .17, { fill: rgba(JE.shoeLt, .75), stroke: null, rot: .22 });
+    // Heel collar padding seam
+    line([[-.92, -.42], [-.52, -.24], [-.02, -.3]], { stroke: JE.shoeDk, lw: .12, smooth: true });
+    // Classic slip-on V-shaped elastic side gore near the tongue
+    shape([[.12, -.64], [.44, -.64], [.28, -.26]], { fill: JE.shoeDk, stroke: JE.ink, lw: lw * .45, smooth: .15 });
+    // Curved canvas vamp topstitching across the instep
+    line([[.36, -.52], [.62, -.16], [.64, .28]], { stroke: rgba(JE.shoeDk, .85), lw: lw * .65, smooth: true });
+    line([[.25, -.48], [.48, -.14], [.5, .28]], { stroke: rgba('#FFF4F7', .65), lw: lw * .45, smooth: true });
+  });
+  X.restore();
+
+  // Crisp white rubber cupsole / foxing band (full ink outline so the bottom never breaks)
+  const sole = [
+    [-1.04, .22], [-.2, .29], [.72, .29], [1.44, .19],
+    [1.46, .46], [1.14, .63], [-.15, .66], [-.92, .57], [-1.04, .4],
+  ];
+  shape(sole, { fill: JE.shoeSole, stroke: JE.ink, lw, smooth: .28 });
+  // Subtle foxing pinstripe and bottom tread rim
+  line([[-.98, .32], [-.18, .39], [.72, .39], [1.4, .3]], { stroke: rgba(JE.shoeDk, .45), lw: .06, smooth: true });
+  line([[-.94, .52], [-.12, .59], [1.08, .56], [1.38, .43]], { stroke: JE.shoeSoleShade, lw: .11, smooth: true });
+  // Subtle toe bumper vertical sheen
+  line([[1.12, .25], [1.14, .56]], { stroke: rgba('#D4CECA', .55), lw: .07 });
   X.restore();
 }
 
@@ -5129,10 +6904,19 @@ function jeButterfly(x, y, size, ang = 0) {
   X.restore();
 }
 
-function jeShirt(lw) {
+function jeShirt(lw, back = false) {
   const body = [[-1.8, -.5], [-2.05, -1.5], [-1.9, -3], [-2.2, -6], [-1.2, -6.5],
     [0, -6.2], [1.2, -6.5], [2.2, -6], [1.9, -3], [2.05, -1.5], [1.8, -.5], [0, -.3]];
   shape(body, { fill: JE.shirt, stroke: JE.ink, lw, smooth: .4 });
+  if (back) {
+    shape([[-1.05, -6.42], [-.95, -6.18], [0, -6.04], [.95, -6.18], [1.05, -6.42], [0, -6.26]], { fill: JE.shirt, stroke: JE.ink, lw: lw * .8, smooth: .5 });
+    X.save(); tracePath(body, true, .4); X.clip();
+    withBoil(0, () => {
+      line([[-1.85, -.75], [0, -.62], [1.85, -.75]], { stroke: JE.shirtDk, lw: .09, smooth: true });
+    });
+    X.restore();
+    return;
+  }
   shape([[-1.05, -6.42], [-.95, -5.95], [0, -5.7], [.95, -5.95], [1.05, -6.42], [0, -6.12]], { fill: JE.shirt, stroke: JE.ink, lw: lw * .8, smooth: .5 });
   X.save(); tracePath(body, true, .4); X.clip();
   withBoil(0, () => {
@@ -5152,28 +6936,184 @@ function jeShirt(lw) {
   X.restore();
 }
 
-function jeHead(o, t, lw, A) {
-  const turn = clamp(o.turn || 0, -1, 1), tx = turn * .45;
-  
-  // Hair is tied back, leaving both ears visible.
-  shape([[0, -4.35], [2.05, -3.9], [3.05, -2.2], [2.87, 1.0], [-2.87, 1.0], [-3.05, -2.2], [-2.05, -3.9]],
-    { fill: JE.hair, stroke: JE.ink, lw, smooth: .65 });
-  // Portrait curves use landmarks from the supplied reference (55 px per head unit).
-  // Keep the facial curves steady while the surrounding rig retains its drawing boil.
+function jePonytail(lw, swing = 0) {
+  X.save();
+  if (swing) { X.translate(-2.2, 2.0); X.rotate(-swing * .32); X.translate(2.2, -2.0); }
+  // Smooth low ponytail falls over her right shoulder (viewer left when facing forward).
+  shape([[-2.35, 1.5], [-3.15, 2.3], [-3.55, 3.75], [-3.35, 5.0],
+    [-2.8, 5.65], [-3.0, 6.8], [-2.65, 8.1], [-1.9, 8.8], [-1.95, 7.35],
+    [-2.25, 6.1], [-2.0, 5.25], [-1.85, 3.9], [-2.0, 2.7]],
+    { fill: JE.hair, stroke: JE.ink, lw: lw * .85, smooth: .65 });
+  [[-2.9, -2.55], [-2.5, -2.2]].forEach(([outer, inner]) => {
+    line([[inner, 2.2], [outer, 3.75], [outer + .15, 4.8], [-2.55, 5.55]],
+      { stroke: JE.hairLt, lw: .11, smooth: .8 });
+    line([[-2.6, 5.95], [outer + .2, 7.1], [-2.1, 8.3]],
+      { stroke: JE.hairLt, lw: .09, smooth: .8 });
+  });
+  // Pink ribbon tied around the ponytail.
+  shape([[-2.62, 5.65], [-3.65, 5.25], [-3.8, 5.8], [-3.4, 6.15], [-2.62, 5.85]],
+    { fill: '#EE9CB8', stroke: JE.ink, lw: lw * .7, smooth: .45 });
+  shape([[-2.6, 5.7], [-1.65, 5.2], [-1.4, 5.8], [-1.85, 6.1], [-2.6, 5.85]],
+    { fill: '#EE9CB8', stroke: JE.ink, lw: lw * .7, smooth: .45 });
+  shape([[-2.7, 5.9], [-3.25, 7.3], [-2.8, 7.1], [-2.5, 7.4], [-2.4, 6.0]],
+    { fill: '#EE9CB8', stroke: JE.ink, lw: lw * .7 });
+  shape([[-2.5, 5.9], [-1.6, 6.95], [-1.65, 6.45], [-1.3, 6.4], [-2.35, 5.8]],
+    { fill: '#EE9CB8', stroke: JE.ink, lw: lw * .7 });
+  circle(-2.55, 5.75, .2, { fill: '#E988A8', stroke: JE.ink, lw: lw * .7 });
+  X.restore();
+}
+
+// Back of her head (shown while she twirls away from camera).
+function jeBackHead(lw, A, swing = 0, scarf = false) {
+  if (scarf) {
+    jeHeadscarfBack(lw, scarf);
+    A.head = toPx(0, 0); A.mouth = toPx(0, 2.45); A.eyeL = A.eyeR = A.head;
+    return;
+  }
   withBoil(0, () => {
     const edge = lw * .65;
     [-1, 1].forEach(sd => {
-      X.save(); X.translate(-turn * .2, 0);
+      X.save();
       if (sd > 0) { X.translate(.12, 0); X.scale(-1, 1); }
       jePortraitPath([['M', 544, 399], ['C', 525, 375, 508, 390, 510, 422],
         ['C', 510, 460, 518, 488, 541, 495], ['C', 554, 496, 556, 473, 551, 451], ['Z']],
         { fill: JE.skin, stroke: JE.ink, lw: edge });
-      jePortraitPath([['M', 522, 406], ['C', 516, 423, 526, 444, 536, 453],
-        ['C', 524, 455, 532, 470, 536, 476]], { stroke: JE.ink, lw: edge * .7 });
-      jePortraitPath([['M', 524, 407], ['C', 533, 408, 542, 425, 545, 440]],
-        { stroke: JE.ink, lw: edge * .7 });
       X.restore();
     });
+  });
+  const backHair = [['M', 736, 166], ['C', 695, 143, 643, 148, 603, 172],
+    ['C', 557, 185, 531, 222, 519, 260], ['C', 503, 293, 507, 331, 503, 365],
+    ['C', 496, 393, 515, 428, 534, 462], ['C', 546, 502, 566, 544, 606, 558],
+    ['C', 656, 574, 718, 572, 764, 548], ['C', 798, 530, 818, 490, 826, 446],
+    ['C', 844, 404, 857, 355, 849, 317], ['C', 857, 286, 853, 252, 831, 222],
+    ['C', 814, 188, 777, 161, 736, 166], ['Z']];
+  jePortraitPath(backHair, { fill: JE.hair, stroke: JE.ink, lw: lw * .65 });
+  X.save(); jePortraitPath(backHair); X.clip();
+  withBoil(0, () => {
+    ellipse(.1, -2.55, 1.9, 1.1, { fill: rgba(JE.hairLt, .3), stroke: null });
+    ellipse(0, 2.35, 2.4, .85, { fill: rgba(JE.hairDk, .28), stroke: null });
+    const waves = [
+      [['M', 736, 168], ['C', 725, 225, 692, 310, 622, 415]],
+      [['M', 688, 162], ['C', 636, 210, 594, 290, 565, 412]],
+      [['M', 625, 176], ['C', 575, 228, 542, 305, 536, 425]],
+      [['M', 776, 182], ['C', 782, 265, 745, 372, 650, 480]],
+      [['M', 822, 228], ['C', 832, 325, 790, 428, 690, 515]],
+      [['M', 835, 325], ['C', 822, 412, 765, 485, 635, 530]],
+      [['M', 585, 435], ['C', 572, 472, 565, 502, 562, 532]],
+    ];
+    waves.forEach(path => jePortraitPath(path, { stroke: JE.hairDk, lw: lw * .72 }));
+    waves.slice(0, 5).forEach(path => {
+      X.save(); X.translate(.08, -.08);
+      jePortraitPath(path, { stroke: rgba(JE.hairLt, .55), lw: lw * .38 }); X.restore();
+    });
+  });
+  X.restore();
+  jePonytail(lw, swing);
+  A.head = toPx(0, 0); A.mouth = toPx(0, 2.45); A.eyeL = A.eyeR = A.head;
+}
+
+  // Optional modest draped headscarf (hijab / shayla) with warm Damascene gold trim.
+  function jeHeadscarfBack(lw, scarfOpt) {
+    const col = typeof scarfOpt === 'string' ? scarfOpt : '#F5E3EA';
+    const colDk = mixCol(col, '#9E6E80', .30);
+    const colLt = mixCol(col, '#FFFFFF', .42);
+    const trim = '#E2BA66';
+    const hood = [
+      [0, -4.65], [2.25, -4.2], [3.35, -2.5], [3.45, .35],
+      [3.75, 3.25], [2.75, 4.95], [1.1, 5.45], [0, 5.25],
+      [-1.1, 5.45], [-2.75, 4.95], [-3.75, 3.25],
+      [-3.45, .35], [-3.35, -2.5], [-2.25, -4.2],
+    ];
+    shape(hood, {
+      fill: linGrad(-2.8, -4.5, 2.8, 5.2, [[0, colLt], [.5, col], [1, colDk]]),
+      stroke: JE.ink, lw, smooth: .55,
+    });
+    withBoil(0, () => {
+      line([[-2.4, -1.6], [-2.9, 1.4], [-2.1, 4.4]], { stroke: rgba(colDk, .55), lw: lw * .7, smooth: true });
+      line([[2.4, -1.6], [2.9, 1.4], [2.1, 4.4]], { stroke: rgba(colDk, .55), lw: lw * .7, smooth: true });
+      line([[-2.65, 4.72], [0, 5.02], [2.65, 4.72]], { stroke: trim, lw: lw * .85, smooth: true });
+    });
+  }
+
+  function jeHeadscarfFront(lw, scarfOpt) {
+    const col = typeof scarfOpt === 'string' ? scarfOpt : '#F5E3EA';
+    const colDk = mixCol(col, '#9E6E80', .32);
+    const colLt = mixCol(col, '#FFFFFF', .45);
+    const trim = '#E2BA66';
+
+    // Soft inner shadow right along the forehead/cheek scarf frame
+    const wrapL = [
+      [0, -4.62], [-2.15, -4.22], [-3.28, -2.52], [-3.38, .28],
+      [-3.15, 2.42], [-2.35, 3.72], [-.75, 4.18], [-.45, 3.45],
+      [-1.75, 2.95], [-2.28, 1.72], [-2.42, -.15], [-2.22, -1.95],
+      [-1.35, -2.98], [0, -3.18],
+    ];
+    const wrapR = [
+      [0, -4.62], [2.15, -4.22], [3.28, -2.52], [3.38, .28],
+      [3.15, 2.42], [2.35, 3.72], [.75, 4.18], [.45, 3.45],
+      [1.75, 2.95], [2.28, 1.72], [2.42, -.15], [2.22, -1.95],
+      [1.35, -2.98], [0, -3.18],
+    ];
+    shape(wrapL, {
+      fill: linGrad(-3.2, -4.5, 0, 4.2, [[0, colLt], [.55, col], [1, colDk]]),
+      stroke: JE.ink, lw: lw * .72, smooth: .48,
+    });
+    shape(wrapR, {
+      fill: linGrad(3.2, -4.5, 0, 4.2, [[0, col], [.6, col], [1, colDk]]),
+      stroke: JE.ink, lw: lw * .72, smooth: .48,
+    });
+
+    // Graceful chin & shoulder drape covering neck & chest cleanly
+    const drape = [
+      [-2.62, 2.88], [-1.55, 3.35], [0, 3.52], [1.55, 3.35], [2.62, 2.88],
+      [3.65, 4.15], [2.85, 5.45], [.95, 5.88], [-.95, 5.88], [-2.85, 5.45], [-3.65, 4.15],
+    ];
+    shape(drape, {
+      fill: linGrad(0, 2.9, 0, 5.9, [[0, colLt], [.52, col], [1, colDk]]),
+      stroke: JE.ink, lw: lw * .75, smooth: .45,
+    });
+
+    withBoil(0, () => {
+      // Soft cloth fold creases & delicate golden Damascene border
+      line([[-1.95, 3.85], [0, 4.35], [1.95, 3.85]], { stroke: rgba(colDk, .55), lw: lw * .62, smooth: true });
+      line([[-2.45, 4.65], [0, 5.12], [2.45, 4.65]], { stroke: rgba(colDk, .42), lw: lw * .52, smooth: true });
+      line([[-2.68, 5.22], [0, 5.64], [2.68, 5.22]], { stroke: trim, lw: lw * .85, smooth: true });
+      // Subtle golden headband accent above the forehead fold
+      line([[-1.65, -2.72], [0, -3.12], [1.65, -2.72]], { stroke: trim, lw: lw * .65, smooth: true });
+      // Tiny decorative pearl pin on the left cheek fold
+      circle(-1.95, 3.25, .17, { fill: '#FFFDF6', stroke: JE.ink, lw: lw * .42 });
+    });
+  }
+
+function jeHead(o, t, lw, A, swing = 0) {
+  const turn = clamp(o.turn || 0, -1, 1), tx = turn * .45;
+  const scarf = o.headscarf;
+
+  if (scarf) {
+    jeHeadscarfBack(lw, scarf);
+  } else {
+    // Hair is tied back, leaving both ears visible.
+    shape([[0, -4.35], [2.05, -3.9], [3.05, -2.2], [2.87, 1.0], [-2.87, 1.0], [-3.05, -2.2], [-2.05, -3.9]],
+      { fill: JE.hair, stroke: JE.ink, lw, smooth: .65 });
+  }
+  // Portrait curves use landmarks from the supplied reference (55 px per head unit).
+  // Keep the facial curves steady while the surrounding rig retains its drawing boil.
+  withBoil(0, () => {
+    const edge = lw * .65;
+    if (!scarf) {
+      [-1, 1].forEach(sd => {
+        X.save(); X.translate(-turn * .2, 0);
+        if (sd > 0) { X.translate(.12, 0); X.scale(-1, 1); }
+        jePortraitPath([['M', 544, 399], ['C', 525, 375, 508, 390, 510, 422],
+          ['C', 510, 460, 518, 488, 541, 495], ['C', 554, 496, 556, 473, 551, 451], ['Z']],
+          { fill: JE.skin, stroke: JE.ink, lw: edge });
+        jePortraitPath([['M', 522, 406], ['C', 516, 423, 526, 444, 536, 453],
+          ['C', 524, 455, 532, 470, 536, 476]], { stroke: JE.ink, lw: edge * .7 });
+        jePortraitPath([['M', 524, 407], ['C', 533, 408, 542, 425, 545, 440]],
+          { stroke: JE.ink, lw: edge * .7 });
+        X.restore();
+      });
+    }
     // A broad forehead and gently tapered oval jaw match the illustrated portrait.
     const face = [['M', 731, 244], ['C', 700, 234, 654, 239, 623, 255],
       ['C', 574, 277, 549, 327, 546, 384], ['C', 542, 432, 547, 485, 561, 521],
@@ -5225,6 +7165,11 @@ function jeHead(o, t, lw, A) {
     A.mouth = toPx(tx, 2.45); A.head = toPx(0, 0);
   });
 
+  if (scarf) {
+    jeHeadscarfFront(lw, scarf);
+    return;
+  }
+
   // Off-centre part and a long, loose sweep over the left temple.
   jePortraitPath([['M', 736, 166], ['C', 695, 143, 643, 148, 603, 172],
     ['C', 557, 185, 531, 222, 519, 260], ['C', 503, 293, 507, 331, 503, 365],
@@ -5252,27 +7197,7 @@ function jeHead(o, t, lw, A) {
     X.save(); X.translate(.08, -.08);
     jePortraitPath(path, { stroke: rgba(JE.hairLt, .65), lw: lw * .4 }); X.restore();
   });
-  // Smooth low ponytail falls over her right shoulder (viewer left).
-  shape([[-2.35, 1.5], [-3.15, 2.3], [-3.55, 3.75], [-3.35, 5.0],
-    [-2.8, 5.65], [-3.0, 6.8], [-2.65, 8.1], [-1.9, 8.8], [-1.95, 7.35],
-    [-2.25, 6.1], [-2.0, 5.25], [-1.85, 3.9], [-2.0, 2.7]],
-    { fill: JE.hair, stroke: JE.ink, lw: lw * .85, smooth: .65 });
-  [[-2.9, -2.55], [-2.5, -2.2]].forEach(([outer, inner]) => {
-    line([[inner, 2.2], [outer, 3.75], [outer + .15, 4.8], [-2.55, 5.55]],
-      { stroke: JE.hairLt, lw: .11, smooth: .8 });
-    line([[-2.6, 5.95], [outer + .2, 7.1], [-2.1, 8.3]],
-      { stroke: JE.hairLt, lw: .09, smooth: .8 });
-  });
-  // Pink ribbon tied around the ponytail.
-  shape([[-2.62, 5.65], [-3.65, 5.25], [-3.8, 5.8], [-3.4, 6.15], [-2.62, 5.85]],
-    { fill: '#EE9CB8', stroke: JE.ink, lw: lw * .7, smooth: .45 });
-  shape([[-2.6, 5.7], [-1.65, 5.2], [-1.4, 5.8], [-1.85, 6.1], [-2.6, 5.85]],
-    { fill: '#EE9CB8', stroke: JE.ink, lw: lw * .7, smooth: .45 });
-  shape([[-2.7, 5.9], [-3.25, 7.3], [-2.8, 7.1], [-2.5, 7.4], [-2.4, 6.0]],
-    { fill: '#EE9CB8', stroke: JE.ink, lw: lw * .7 });
-  shape([[-2.5, 5.9], [-1.6, 6.95], [-1.65, 6.45], [-1.3, 6.4], [-2.35, 5.8]],
-    { fill: '#EE9CB8', stroke: JE.ink, lw: lw * .7 });
-  circle(-2.55, 5.75, .2, { fill: '#E988A8', stroke: JE.ink, lw: lw * .7 });
+  jePonytail(lw, swing);
 
 }
 
@@ -5364,7 +7289,7 @@ function jeMouth(kind, tx, lw) {
 }
 
 // Yellow plush giraffe, drawn upright with the hand wrapped around its long neck.
-function jeGiraffe(lw) {
+function jeGiraffe(lw, back = false) {
   const yellow = '#F9D64E', gold = '#F4AE38', cream = '#F4E6AF';
   const style = { fill: yellow, stroke: JE.ink, lw: lw * .9, smooth: .65 };
   // Four soft legs and orange hooves sit below the pear-shaped body.
@@ -5384,6 +7309,14 @@ function jeGiraffe(lw) {
     shape([[sd * .55, -2.45], [sd * 1.19, -2.98], [sd * 1.28, -2.55], [sd * .78, -1.95]], style);
   });
   ellipse(0, -2.05, .83, .91, style);
+  if (back) {
+    ellipse(0, -1.75, .24, .28, { fill: gold, stroke: null });
+    ellipse(-.18, 1.35, .24, .32, { fill: gold, stroke: null, rot: .2 });
+    ellipse(.22, 2.35, .22, .28, { fill: gold, stroke: null, rot: -.2 });
+    line([[0, 2.85], [.18, 3.45]], { stroke: JE.ink, lw: lw * .85, smooth: true });
+    ellipse(.22, 3.55, .18, .24, { fill: gold, stroke: JE.ink, lw: lw * .7, rot: -.25 });
+    return;
+  }
   [-1, 1].forEach(sd => ellipse(sd * .29, -2.35, .07, .13, { fill: JE.ink, stroke: null }));
   ellipse(0, -1.72, .76, .63, { fill: cream, stroke: JE.ink, lw: lw * .85 });
   [-1, 1].forEach(sd => ellipse(sd * .2, -1.92, .045, .07, { fill: JE.ink, stroke: null }));
@@ -5427,7 +7360,7 @@ function jennaDance(t, move, o = {}) {
     case 'disco': { const up = frac(b / 2) < .5; return { ...face, mouth: up ? 'open' : 'grin', eyes: 'open', lookX: up ? .7 : -.4, lookY: up ? -.8 : .3, dy: .3 * hop,
       lean: (up ? -.07 : .07) * k, handR: up ? [4.9, -23.0] : [-1.6, -10.5], handPoseR: 'point', handL: [-2.6, -11.5], handPoseL: 'fist',
       footR: up ? [1.3, -.55] : [.7, -1.1] }; }
-    case 'twirl': { const sp = b * P; return { ...face, spin: sp, dy: .2, handL: [-5.3, -17.5], handR: [5.3, -17.5], handPoseL: 'palm', handPoseR: 'palm',
+    case 'twirl': { const sp = b * P; return { ...face, spin: sp, hairSwing: .9 * k * S(sp), dy: .2, handL: [-5.3, -17.5], handR: [5.3, -17.5], handPoseL: 'palm', handPoseR: 'palm',
       footL: [-.4, -.55], footR: [.5, -1.5] }; }
     case 'star jump': { const j = S(frac(b / 2) * P), sq = kick(frac(b / 2), 0, 14) * .15; return { ...face, mouth: j > .5 ? 'open' : 'grin', jump: 3.2 * k * j, sq: sq - .06 * j,
       handL: mixPt([-3.2, -12.5], [-5.0, -22.0], j), handR: mixPt([3.2, -12.5], [5.0, -22.0], j), handPoseL: 'palm', handPoseR: 'palm',
@@ -5738,7 +7671,8 @@ CHARACTERS.jenna = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -6351,7 +8285,8 @@ CHARACTERS.robo_safadi = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -6678,7 +8613,8 @@ CHARACTERS.clawd = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -6693,6 +8629,7 @@ asset({
   title: 'Neptune',
   logline: 'A plush blue dolphin with a rainbow-striped belly who calls himself "King Neptune" (he is not a king). Hilarious, kind, and packing ultra-awesome water powers.',
   files: ['neptune.js', '../fighting-poses.js'],                        // code, in load order
+  uses: ['character:jester_fester'],            // shares jfEmote()
   docs: 'README.md',                            // description, look, personality, rig API
   refs: ['reference.webp'],                     // reference art in this folder
   voice: {
@@ -7197,7 +9134,8 @@ CHARACTERS.neptune = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -7243,15 +9181,18 @@ function sarah(x, y, s, o = {}) {
   if (o.rot) { X.translate(0, -16); X.rotate(o.rot); X.translate(0, 16); }
   if (o.sq) X.scale(1 + o.sq * .4, 1 - o.sq);
   withBoil(o.boil ?? .4, () => {
+    const dy = o.dy || 0;
     // Two-bone jogger legs and canvas sneakers.
     for (const sd of [-1, 1]) {
-      const hip = [sd * 1.4, -12.6 + (o.dy || 0)];
+      const hip = [sd * 1.4, -12.6 + dy];
       const target = o[sd < 0 ? 'footL' : 'footR'] || [sd * 1.65, -1.05];
-      const { joint, end } = ik2(hip, target, 5.7, 5.9, [sd * .3, .2]);
+      const kPref = o[sd < 0 ? 'kneeDirL' : 'kneeDirR'] || [sd * .3, .2];
+      const { joint, end } = ik2(hip, target, 5.7, 5.9, kPref);
       srLimb([hip, joint, end], 2.15, SR.pants, lw);
       line([[hip[0] + sd * .65, hip[1]], [joint[0] + sd * .65, joint[1]], [end[0] + sd * .5, end[1] - .8]],
         { stroke: SR.pantsShade, lw: .25, smooth: true });
-      X.save(); X.translate(...end);
+      const shoeRot = o[sd < 0 ? 'shoeRotL' : 'shoeRotR'] ?? (end[1] < -1.8 ? sd * clamp((-1.8 - end[1]) * .12, 0, .45) : 0);
+      X.save(); X.translate(...end); X.rotate(shoeRot);
       shape(rectPts(-1.02, -.65, 2.04, .72), { fill: SR.pantsShade, stroke: SR.ink, lw, smooth: .3 });
       for (let i = -.7; i <= .7; i += .35) line([[i, -.5], [i, -.05]], { stroke: SR.pants, lw: .09 });
       X.scale(sd, 1);
@@ -7264,9 +9205,11 @@ function sarah(x, y, s, o = {}) {
       A[sd < 0 ? 'footL' : 'footR'] = toPx(...end);
       A[sd < 0 ? 'kneeL' : 'kneeR'] = toPx(...joint);
     }
+    X.save(); X.translate(0, dy);
     shape([[-2.55, -14], [2.55, -14], [2.7, -11.7], [1, -11.5], [0, -12.1], [-1, -11.5], [-2.7, -11.7]],
       { fill: SR.pants, stroke: SR.ink, lw, smooth: .3 });
-    X.save(); X.translate(0, o.dy || 0); X.translate(0, -13); X.rotate(o.lean || 0); X.translate(0, 13);
+    X.restore();
+    X.save(); X.translate(0, dy); X.translate(0, -13); X.rotate(o.lean || 0); X.translate(0, 13);
     const headTransform = () => { X.translate(0, -28); X.rotate(o.tilt || 0); };
     X.save(); headTransform(); srHair(o, t, lw, rage, false); X.restore();
     // Hood sits behind the shoulders; gold chain and drawstrings sit over the chest.
@@ -7277,21 +9220,28 @@ function sarah(x, y, s, o = {}) {
     srHoodie(lw);
     A.chest = toPx(0, -20); A.belly = toPx(0, -15.5);
     X.save(); headTransform(); srHead(o, t, lw, A, rage); X.restore();
-    for (const sd of [-1, 1]) {
+    const drawArm = sd => {
       const key = sd < 0 ? 'handL' : 'handR';
       const target = o[key] || [sd * 2.9, -14.9];
-      const { joint, end } = ik2([sd * 3.05, -22.25], target, 4.6, 4.7, [sd * 2, .4]);
-      srLimb([[sd * 3.05, -22.25], joint, end], 1.85, SR.hoodie, lw);
+      // Natural shoulder elevation when reaching overhead so arms clear her head cleanly.
+      const lift = clamp((-23.5 - target[1]) / 8.5, 0, 1);
+      const sh = [sd * (3.05 - .45 * lift), -22.25 - 1.95 * lift];
+      const ePref = o[sd < 0 ? 'elbowL' : 'elbowR'] || [sd * 2, .4];
+      const { joint, end } = ik2(sh, target, 4.95, 5.05, ePref);
+      srLimb([sh, joint, end], 1.85, SR.hoodie, lw);
       line([[joint[0] - sd * .6, joint[1] - .35], [joint[0], joint[1] - .6], [joint[0] + sd * .5, joint[1] - .35]],
         { stroke: SR.hoodieShade, lw: .15, smooth: true });
-      const ang = Math.atan2(end[1] - joint[1], end[0] - joint[0]);
+      const ang = o[sd < 0 ? 'handAngL' : 'handAngR'] ?? Math.atan2(end[1] - joint[1], end[0] - joint[0]);
       X.save(); X.translate(...end); X.rotate(ang);
       shape(rectPts(-.55, -.98, .7, 1.96), { fill: SR.hoodieShade, stroke: SR.ink, lw, smooth: .25 });
-      srHand(o[sd < 0 ? 'handPoseL' : 'handPoseR'] || 'open', lw);
+      srHand(o[sd < 0 ? 'handPoseL' : 'handPoseR'] || 'open', lw, sd);
       X.restore(); hands[key] = end; A[key] = toPx(...end);
-    }
-    // Front waves overlap the sweatshirt, like the supplied reference.
+    };
+    const isRaised = sd => ((o[sd < 0 ? 'handL' : 'handR'] || [0, -14.9])[1] < -23.5) || !!o.armsFront;
+    for (const sd of [-1, 1]) if (!isRaised(sd)) drawArm(sd);
+    // Front waves overlap the sweatshirt, like the supplied reference; raised arms clear the hair cleanly.
     X.save(); headTransform(); srHair(o, t, lw, rage, true); X.restore();
+    for (const sd of [-1, 1]) if (isRaised(sd)) drawArm(sd);
     if (o.phone) {
       X.save(); X.translate(...hands.handR); X.rotate(-.13);
       srPhone(t, lw);
@@ -7323,15 +9273,39 @@ function srLimb(points, width, fill, lw) {
     line(points, { stroke: fill, lw: width });
   });
 }
-function srHand(kind, lw) {
+function srHand(kind, lw, sd = 1) {
+  if (kind === 'fist') {
+    shape([[0, -.52], [.62, -.56], [1.02, -.22], [1.0, .34], [.55, .56], [0, .48]],
+      { fill: SR.skin, stroke: SR.ink, lw, smooth: .65 });
+    line([[.38, -.16], [.84, -.16]], { stroke: SR.skinShade, lw: .13 });
+    line([[.38, .12], [.8, .12]], { stroke: SR.skinShade, lw: .11 });
+    return;
+  }
+  if (kind === 'palm') {
+    shape([[0, -.52], [.62, -.6], [1.05, -.25], [1.05, .32], [.55, .58], [0, .48]],
+      { fill: SR.skin, stroke: SR.ink, lw, smooth: .65 });
+    for (let i = 0; i < 4; i++) {
+      const f = i - 1.5, len = 1.48 - Math.abs(f) * .12;
+      srLimb([[.76, f * .22], [len, f * .33]], .22, SR.skin, lw * .45);
+    }
+    srLimb([[.28, .36], [.78, .92]], .25, SR.skin, lw * .45);
+    return;
+  }
+  if (kind === 'set') {
+    // Cupped overhead volleyball setting hand: arched fingertips + inward thumb forming the setting cradle.
+    shape([[0, -.48], [.58, -.55], [.98, -.18], [.95, .3], [.48, .5], [0, .44]],
+      { fill: SR.skin, stroke: SR.ink, lw, smooth: .65 });
+    for (let i = 0; i < 4; i++) {
+      const f = i - 1.5;
+      srLimb([[.75, f * .19], [1.15, f * .28 - .06], [1.42, f * .32 + .12]], .2, SR.skin, lw * .42);
+    }
+    srLimb([[.28, sd * .35], [.78, sd * .76], [1.08, sd * .62]], .23, SR.skin, lw * .42);
+    return;
+  }
   shape([[0, -.48], [.55, -.55], [.95, -.2], [.95, .3], [.5, .52], [0, .45]],
     { fill: SR.skin, stroke: SR.ink, lw, smooth: .65 });
-  if (kind === 'fist') {
-    line([[.4, -.1], [.8, -.1]], { stroke: SR.skinShade, lw: .12 });
-  } else {
-    for (let i = 0; i < 3; i++) srLimb([[.7, -.25 + i * .23], [1.15 + .1 * (i === 1), -.35 + i * .3]], .2, SR.skin, lw * .45);
-    srLimb([[.25, .3], [.65, .8]], .23, SR.skin, lw * .45);
-  }
+  for (let i = 0; i < 3; i++) srLimb([[.7, -.25 + i * .23], [1.15 + .1 * (i === 1), -.35 + i * .3]], .2, SR.skin, lw * .45);
+  srLimb([[.25, .3], [.65, .8]], .23, SR.skin, lw * .45);
 }
 function srHoodie(lw) {
   const body = [[-1.4, -23.5], [-3.1, -22.8], [-3.4, -20], [-3.15, -15], [-3.3, -12.8],
@@ -7408,7 +9382,11 @@ function srHead(o, t, lw, A, rage) {
   line([[turn - .3, -.3], [turn - .42, .35], [turn - .1, .52], [turn + .35, .49]],
     { stroke: SR.skinShade, lw: .18, smooth: true });
   const mouth = o.mouth || (rage ? 'frown' : 'grin');
-  if (mouth === 'grin' || mouth === 'open') {
+  if (mouth === 'shout') {
+    ellipse(turn, 1.75, 1.25, 1.2, { fill: SR.ink, stroke: SR.ink, lw: lw * .75 });
+    shape(rectPts(turn - .83, .75, 1.66, .4), { fill: SR.white, stroke: null });
+    ellipse(turn, 2.4, .7, .3, { fill: SR.lip, stroke: null });
+  } else if (mouth === 'grin' || mouth === 'open') {
     const opening = [[turn - 1.25, 1.1], [turn, 1.35], [turn + 1.25, 1.1], [turn + .7, 2.05], [turn, 2.22], [turn - .7, 2.05]];
     shape(opening, { fill: SR.lip, stroke: SR.ink, lw: lw * .75, smooth: .6 });
     X.save(); tracePath(opening, true, .6); X.clip();
@@ -7475,47 +9453,221 @@ function srSaw(lw) {
   for (let i = 12; i >= 0; i--) teeth.push([.7 + i * .28, i % 2 ? .7 : .5]);
   shape(teeth, { fill: SR.steel, stroke: SR.ink, lw: lw * .6 });
 }
+const SARAH_BALL_R = 2.75; // Regulation volleyball scale relative to Sarah's ~35-unit teenage frame.
 function sarahVolleyball(x, y, s, o = {}) {
-  X.save(); X.translate(x, y); X.scale(s, s); X.rotate(o.spin || 0);
-  const r = o.radius ?? 1.35, lw = clamp(s * .12, 1.2, 4) / s;
-  circle(0, 0, r, { fill: SR.white, stroke: SR.ink, lw });
+  const r = o.radius ?? SARAH_BALL_R, lw = clamp(s * .13, 1.4, 4.4) / s;
+  const sq = clamp(o.squash || 0, 0, .28);
+  X.save(); X.translate(x, y); X.scale(s, s);
+  if (sq > .001) {
+    const a = o.squashAng || 0;
+    X.rotate(a); X.scale(1 - sq, 1 + sq * .85); X.rotate(-a);
+  }
+  // Base warm-white sphere fill, clipped curved tournament panels, world-locked shading, and crisp outer ink ring.
+  circle(0, 0, r, { fill: SR.white, stroke: null });
   X.save(); X.beginPath(); X.arc(0, 0, r, 0, TAU); X.clip();
+  X.save(); X.rotate(o.spin || 0);
   for (let i = 0; i < 3; i++) {
     X.save(); X.rotate(i * TAU / 3);
-    shape([[0, 0], [.35, -.85 * r], [r, -.9 * r], [r, -.35 * r], [.45 * r, .25 * r]],
-      { fill: i === 1 ? '#E9C85C' : '#6386B4', stroke: SR.ink, lw: lw * .6, smooth: .6 });
-    line([[0, 0], [-.6 * r, -.55 * r], [-.7 * r, -r]], { stroke: SR.ink, lw: lw * .6, smooth: true }); X.restore();
+    // Blue outer curved swirl band
+    shape([[0, 0], [.28 * r, -.42 * r], [.68 * r, -.86 * r], [1.06 * r, -.68 * r],
+      [1.06 * r, -.18 * r], [.62 * r, -.38 * r], [.22 * r, -.12 * r]],
+      { fill: '#3B74BA', stroke: SR.ink, lw: lw * .52, smooth: .55 });
+    // Golden-yellow companion swirl band
+    shape([[0, 0], [.22 * r, -.12 * r], [.62 * r, -.38 * r], [1.06 * r, -.18 * r],
+      [1.02 * r, .34 * r], [.58 * r, .08 * r], [.18 * r, .14 * r]],
+      { fill: '#F2C344', stroke: SR.ink, lw: lw * .52, smooth: .55 });
+    // Subtle inner panel seam across the cream stripe
+    line([[.12 * r, .12 * r], [.42 * r, .45 * r], [.62 * r, .98 * r]],
+      { stroke: SR.ink, lw: lw * .45, smooth: true });
+    X.restore();
   }
-  X.restore(); X.restore();
+  X.restore();
+  // Soft spherical shading crescent + specular highlight (world-aligned so light stays steady while spinning).
+  shape([[.75 * r, -.85 * r], [1.1 * r, -.2 * r], [.95 * r, .85 * r], [.05 * r, 1.15 * r],
+    [-.85 * r, .8 * r], [-.55 * r, .58 * r], [.22 * r, .68 * r], [.65 * r, .22 * r]],
+    { fill: 'rgba(42,30,52,.17)', stroke: null, smooth: .7 });
+  ellipse(-.36 * r, -.38 * r, .32 * r, .2 * r, { fill: 'rgba(255,255,255,.65)', stroke: null, rot: -.55 });
+  X.restore();
+  circle(0, 0, r, { fill: null, stroke: SR.ink, lw });
+  X.restore();
+}
+
+// Phase helpers for athletic volleyball cycles (pure functions of t; aligned so t=1.1 showcases iconic poses).
+function srVolleySetState(t, k = 1) {
+  const u = frac((t - .72) / 1.25); // u ≈ 0.30 at t=1.1: hands pushing up cleanly under the ball!
+  const catchW = u < .28 ? ease(u / .28) : u < .5 ? 1 - ease((u - .28) / .22) : 0;
+  const pushW = u >= .24 && u < .56 ? Math.sin(seg(u, .24, .56) * Math.PI) : 0;
+  const airU = u >= .32 ? seg(u, .32, 1.0) : 0;
+  const arc = airU > 0 ? 4 * airU * (1 - airU) : 0; // true parabolic gravity arc
+  const dy = (1.1 + 1.15 * catchW - .85 * pushW) * k;
+  const jump = .85 * k * pushW;
+  const handY = -33.2 + .55 * catchW - 1.55 * pushW;
+  const handX = 2.35 + .2 * catchW - .35 * pushW;
+  const pose = {
+    handL: [-handX, handY], handR: [handX, handY],
+    elbowL: [-3.4, .45], elbowR: [3.4, .45],
+    handPoseL: 'set', handPoseR: 'set',
+    handAngL: -1.18 + .15 * pushW, handAngR: -Math.PI + 1.18 - .15 * pushW,
+    footL: [-3.0, -1.05], footR: [2.6, -1.05],
+    kneeDirL: [-.75, .2], kneeDirR: [.75, .2],
+    dy, jump, lean: -.04 - .03 * pushW, tilt: -.12 - .04 * arc,
+    lookY: -.95, brows: 'up', mouth: pushW > .35 ? 'grin' : 'smile',
+    hairSwing: .55 * pushW - .25 * catchW, armsFront: true,
+  };
+  return { pose, arc, pushW, catchW };
+}
+
+function srVolleySpikeState(t, k = 1) {
+  const u = frac((t - .34) / 1.35); // u ≈ 0.56 at t=1.1: peak airborne smash contact!
+  // 0..0.22 load crouch · 0.22..0.52 jump + bow-and-arrow cock · 0.52..0.74 smash + follow-through · 0.74..1.0 land
+  const load = u < .24 ? Math.sin(seg(u, 0, .24) * Math.PI) : 0;
+  const airU = u >= .18 && u <= .84 ? seg(u, .18, .84) : 0;
+  const jump = airU > 0 ? 6.4 * k * Math.pow(Math.sin(airU * Math.PI), .78) : 0;
+  const cock = u >= .20 && u <= .58 ? Math.sin(seg(u, .20, .58) * Math.PI) : 0;
+  const smash = u >= .48 && u <= .72 ? Math.sin(seg(u, .48, .72) * Math.PI) : 0;
+  const hit = u >= .52 && u <= .64 ? Math.sin(seg(u, .52, .64) * Math.PI) : 0;
+  const follow = u >= .58 && u <= .84 ? Math.sin(seg(u, .58, .84) * Math.PI) : 0;
+  const land = u >= .80 ? Math.sin(seg(u, .80, 1.0) * Math.PI) : 0;
+
+  const dy = (1.9 * load + 1.3 * land) * k;
+  const tuck = clamp(jump / (6.4 * Math.max(k, .01)));
+  // Dynamic mid-air leg tuck (front knee drives up-left, trailing leg bends sharply back-right).
+  const footL = [lerp(-2.5, -3.5, tuck), lerp(-1.05, -4.3, tuck)];
+  const footR = [lerp(2.4, 3.6, tuck), lerp(-1.05, -5.4, tuck)];
+
+  // Bow-and-arrow guide arm (left) → pulls down across hip for smash torque; hitting arm (right) cocks high then whips across.
+  const handL = kf(u, [
+    [0, [-4.2, -16.8]], [.18, [-5.0, -15.8]], [.38, [-4.8, -28.0]],
+    [.54, [-5.6, -17.2]], [.66, [-5.2, -16.2]], [.84, [-4.0, -16.5]], [1, [-4.2, -16.8]],
+  ], ease);
+  const handR = kf(u, [
+    [0, [4.2, -16.8]], [.18, [5.0, -15.6]], [.36, [6.2, -29.8]],
+    [.49, [5.8, -32.8]], [.56, [5.5, -33.4]], [.66, [6.6, -26.5]],
+    [.76, [3.8, -19.0]], [.88, [4.2, -16.8]], [1, [4.2, -16.8]],
+  ], ease);
+  const handAngR = kf(u, [
+    [0, 1.1], [.36, -1.9], [.49, -1.55], [.56, -.95], [.66, -.2], [.76, .7], [1, 1.1],
+  ], ease);
+
+  const pose = {
+    handL, handR,
+    elbowL: [-3.2, .6], elbowR: [3.8, -.8 * cock + .6 * follow],
+    handPoseL: smash > .2 ? 'fist' : 'open', handPoseR: 'palm',
+    handAngR,
+    footL, footR,
+    kneeDirL: [lerp(-.5, -1.8, tuck), lerp(.2, -.6, tuck)],
+    kneeDirR: [lerp(.5, -.9, tuck), lerp(.2, .9, tuck)],
+    shoeRotL: .48 * tuck, shoeRotR: .65 * tuck,
+    dy, jump,
+    lean: .11 * load - .15 * cock + .16 * smash + .06 * follow + .08 * land,
+    rot: -.05 * cock + .07 * smash,
+    tilt: -.14 * (cock + smash) + .06 * load,
+    lookX: .55, lookY: u < .62 ? -.85 : .45,
+    brows: u > .32 && u < .74 ? 'angry' : 'up',
+    mouth: smash > .25 ? 'shout' : 'grin',
+    hairSwing: (-1.7 * cock + 2.3 * smash + .8 * follow) * k,
+    sq: .06 * land,
+  };
+  return { pose, u, jump, hit, smash, cock };
 }
 
 // Ability options can be spread into sarah(), with normal pose overrides afterwards.
 function sarahAbility(t, ability, o = {}) {
-  const k = clamp(o.k ?? 1), q = wob(t, 1.5), hop = Math.max(0, Math.sin(t * Math.PI * 1.6));
+  const k = clamp(o.k ?? 1), q = wob(t, 1.5);
   if (ability === 'texting') return { phone: true, handL: [-.5, -18.5], handR: [.65, -18.3], lookY: .8, tilt: .08, mouth: 'smirk', handPoseR: 'fist' };
   if (ability === 'woodworking') return { woodworking: true, handL: [-2.8, -15], handR: [1 + .85 * k * q, -15.5], handPoseL: 'fist', handPoseR: 'fist', lean: .035, lookY: .8, mouth: 'flat' };
   if (ability === 'rebellion') return { rebellion: k, handL: [-5, -16.5], handR: [5, -16.5], handPoseL: 'fist', handPoseR: 'fist', brows: 'angry', mouth: 'frown', tilt: .025 * k * wob(t, 7), dy: .15 * k * Math.abs(q), footL: [-2.2, -1.05], footR: [2.2, -1.05] };
-  if (ability === 'volleyball set') return { handL: [-2.2, -29.5], handR: [2.2, -29.5], handPoseL: 'palm', handPoseR: 'palm', lookY: -.9, jump: .8 * k * hop, mouth: 'smile' };
-  if (ability === 'volleyball spike') return { handL: [-4.4, -24], handR: [3.7, -29.5 + 2 * q], handPoseR: 'palm', jump: 3 * k * hop, lean: -.08, lookY: -.7, mouth: 'grin', hairSwing: .5 * hop };
+  if (ability === 'volleyball set') return srVolleySetState(t, k).pose;
+  if (ability === 'volleyball spike') return srVolleySpikeState(t, k).pose;
   return {};
 }
 function sarahPerform(x, y, s, t, ability, o = {}) {
-  const pose = { ...sarahAbility(t, ability, o), ...o, t };
-  const A = sarah(x, y, s, pose);
-  if (ability === 'volleyball set' || ability === 'volleyball spike') {
-    const set = ability === 'volleyball set';
-    sarahVolleyball(x + (set ? .5 * wob(t, 1) : 4.1 + .8 * wob(t, 1.5)) * s,
-      y - ((set ? 36 + .8 * Math.abs(wob(t, 1.5)) : 34.5 + 1.6 * wob(t, 1.5)) + (pose.jump || 0)) * s, s, { spin: t * 2 });
+  const k = clamp(o.k ?? 1);
+  if (ability === 'volleyball set') {
+    const st = srVolleySetState(t, k);
+    const pose = { ...st.pose, ...o, t };
+    const dir = pose.flip ? -1 : 1;
+    const A = sarah(x, y, s, pose);
+    // Anchor ball directly to Sarah's cupped hands so contact is always exact across scale, crouch, and flip.
+    const hx = (A.handL[0] + A.handR[0]) * .5, hy = (A.handL[1] + A.handR[1]) * .5;
+    const r = o.radius ?? SARAH_BALL_R;
+    const bx = hx + dir * .35 * Math.sin(st.arc * Math.PI) * s;
+    const by = hy - (r + .6 + 4.0 * k * st.arc) * s;
+    const sq = st.catchW > .6 ? (st.catchW - .6) * .22 : 0;
+    sarahVolleyball(bx, by, s, { radius: r, spin: t * 2.2 * dir, squash: sq, squashAng: Math.PI / 2 });
+    if (st.pushW > .35) {
+      const a = (st.pushW - .35) / .65;
+      X.save(); X.translate(hx, hy - 1.1 * s); X.scale(s, s);
+      for (const sd of [-1, 1]) {
+        line([[sd * 1.9, .1], [sd * 2.55, -.95]], { stroke: rgba(SR.ink, .55 * a), lw: .18, smooth: true });
+      }
+      X.restore();
+    }
+    return A;
   }
-  return A;
+  if (ability === 'volleyball spike') {
+    const st = srVolleySpikeState(t, k);
+    const pose = { ...st.pose, ...o, t };
+    const dir = pose.flip ? -1 : 1;
+    const A = sarah(x, y, s, pose);
+    const r = o.radius ?? SARAH_BALL_R;
+    // Motion arc whoosh trailing her smashing palm during the whip-through.
+    if (st.smash > .15) {
+      X.save(); X.translate(x, y - (pose.jump || 0) * s); X.scale(s * dir, s);
+      const a = clamp((st.smash - .15) / .65);
+      line([[5.8, -32.8], [7.2, -31.0], [7.4, -27.2]], { stroke: rgba('#FFF6E5', .8 * a), lw: .65, smooth: true });
+      line([[4.9, -33.6], [6.7, -31.5], [7.0, -27.8]], { stroke: rgba(SR.gold, .65 * a), lw: .26, smooth: true });
+      X.restore();
+    }
+    // Ball trajectory: high set-up arc into her raised palm at u=0.56, then fast downward smash + floor bounce!
+    let bx, by, sq = 0, sqAng = .5;
+    if (st.u < .55) {
+      const p = st.u / .55;
+      bx = x + dir * lerp(8.8, 6.9, ease(p)) * s;
+      by = y - (lerp(33.5, 40.4, ease(p)) + 2.0 * Math.sin(p * Math.PI)) * s;
+    } else if (st.u < .61) {
+      // Exact contact against her striking palm!
+      bx = A.handR[0] + dir * (r * .78) * s;
+      by = A.handR[1] - (r * .28) * s;
+      sq = .2 * st.hit;
+      sqAng = dir * .65;
+    } else if (st.u < .80) {
+      // Smashed sharply down-forward toward the court floor!
+      const p = (st.u - .61) / .19;
+      bx = x + dir * lerp(7.6, 11.4, p) * s;
+      by = y - lerp(39.2, r + .1, p * p) * s;
+      sq = p > .88 ? (p - .88) / .12 * .22 : 0;
+      sqAng = Math.PI / 2;
+    } else {
+      // Crisp floor bounce back up for the next set-up loop!
+      const p = (st.u - .80) / .20;
+      bx = x + dir * lerp(11.4, 8.8, ease(p)) * s;
+      by = y - lerp(r + .1, 33.5, easeOut(p)) * s;
+    }
+    sarahVolleyball(bx, by, s, { radius: r, spin: t * (st.u > .55 && st.u < .85 ? 9 : 2.6) * dir, squash: sq, squashAng: sqAng });
+    // Crisp comic starburst right on smash contact.
+    if (st.hit > .25) {
+      const ia = (st.hit - .25) / .75;
+      X.save(); X.translate(A.handR[0] + dir * .6 * s, A.handR[1] - .4 * s); X.scale(s, s);
+      for (let i = 0; i < 6; i++) {
+        const ang = i * TAU / 6 + .3;
+        line([[Math.cos(ang) * 1.1, Math.sin(ang) * 1.1], [Math.cos(ang) * (2.3 + .7 * ia), Math.sin(ang) * (2.3 + .7 * ia)]],
+          { stroke: rgba(SR.gold, .9 * ia), lw: .26 });
+      }
+      X.restore();
+    }
+    return A;
+  }
+  const pose = { ...sarahAbility(t, ability, o), ...o, t };
+  return sarah(x, y, s, pose);
 }
 CHARACTERS.sarah = {
-  draw: sarah, unit: SARAH_UNIT, palette: SR, size: [18, 40],
+  draw: sarah, unit: SARAH_UNIT, palette: SR, size: [20, 44],
   poses: {
     'rest': (x,y,s,t) => sarah(x,y,s,{t}),
-    'hello': (x,y,s,t) => sarah(x,y,s,{t, handR:[5,-27 + .3*wob(t,2)], brows:'up', mouth:'grin'}),
-    'hands on hips': (x,y,s,t) => sarah(x,y,s,{t, handL:[-2.9,-15], handR:[2.9,-15], mouth:'smirk'}),
-    'unimpressed': (x,y,s,t) => sarah(x,y,s,{t, lookX:.7, mouth:'flat', tilt:-.1}),
+    'hello': (x,y,s,t) => sarah(x,y,s,{t, handL:[-2.9,-15], handR:[6.8 + .75*wob(t,2), -28.5 + .25*wob(t,4)], handPoseR:'palm', handAngR:-1.15 + .22*wob(t,2), brows:'up', mouth:'grin', tilt:-.06}),
+    'hands on hips': (x,y,s,t) => sarah(x,y,s,{t, handL:[-3.2,-14.6], handR:[3.2,-14.6], elbowL:[-3.5,-.2], elbowR:[3.5,-.2], footL:[-2.1,-1.05], footR:[1.5,-1.05], lean:-.04, tilt:.06, mouth:'smirk'}),
+    'unimpressed': (x,y,s,t) => sarah(x,y,s,{t, handL:[1.8,-17.8], handR:[-1.8,-17.5], elbowL:[-3,.6], elbowR:[3,.6], footR:[2.1,-1.05], lookX:.75, lookY:-.12, mouth:'flat', lean:.03, tilt:-.11}),
     'texting on phone': (x,y,s,t) => sarahPerform(x,y,s,t,'texting'),
     'woodworking': (x,y,s,t) => sarahPerform(x,y,s,t,'woodworking'),
     'volleyball set': (x,y,s,t) => sarahPerform(x,y,s,t,'volleyball set'),
@@ -7675,7 +9827,8 @@ CHARACTERS.sarah = {
       return anchors;
     } finally { X.restore(); }
   }
-  // Allow room for airborne poses, extended attacks and a horizontal knockdown.
+  // Keep original bounds for non-fight model sheets; expand preview bounds for airborne/knockdown moves.
+  entry.baseSize ??= entry.size;
   entry.size = [Math.max(entry.size[0], p.h * 1.2), Math.max(entry.size[1], p.h * 1.45)];
   entry.fighting = { durations, attacks, special: p.special, sample, draw };
   for (const move of Object.keys(durations)) {
@@ -8079,7 +10232,9 @@ for(const [id,title] of ROSTER){
  rig(id,portrait.getContext('2d'),150,274,id==='dragon'?155:195);
  const button=document.createElement('button');button.className='fighter';button.dataset.hero=id;button.setAttribute('aria-pressed',String(selected===id));
  const img=new Image();img.src=portrait.toDataURL();img.alt='';img.draggable=false;button.append(img,document.createTextNode(title));
- button.onclick=()=>{selected=id;clear();document.querySelectorAll('.fighter').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));};$('roster').append(button);
+ const showChoice=()=>{$('start').textContent='Fight as '+title+' →'};
+ if(selected===id) showChoice();
+ button.onclick=()=>{selected=id;showChoice();clear();document.querySelectorAll('.fighter').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));};$('roster').append(button);
 }
 $('start').onclick=()=>{cancelSelection();clear();game.start(selected);$('selection').hidden=true;$('cabinet').hidden=false;document.body.classList.add('playing');focus();sync();};
 $('restart').onclick=()=>{silence();clear();game.start(selected);focus();sync();};

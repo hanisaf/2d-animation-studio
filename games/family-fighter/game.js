@@ -78,7 +78,9 @@ for(const [id,title] of ROSTER){
  rig(id,portrait.getContext('2d'),150,274,id==='dragon'?155:195);
  const button=document.createElement('button');button.className='fighter';button.dataset.hero=id;button.setAttribute('aria-pressed',String(selected===id));
  const img=new Image();img.src=portrait.toDataURL();img.alt='';img.draggable=false;button.append(img,document.createTextNode(title));
- button.onclick=()=>{selected=id;clear();document.querySelectorAll('.fighter').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));};$('roster').append(button);
+ const showChoice=()=>{$('start').textContent='Fight as '+title+' →'};
+ if(selected===id) showChoice();
+ button.onclick=()=>{selected=id;showChoice();clear();document.querySelectorAll('.fighter').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));};$('roster').append(button);
 }
 $('start').onclick=()=>{cancelSelection();clear();game.start(selected);$('selection').hidden=true;$('cabinet').hidden=false;document.body.classList.add('playing');focus();sync();};
 $('restart').onclick=()=>{silence();clear();game.start(selected);focus();sync();};

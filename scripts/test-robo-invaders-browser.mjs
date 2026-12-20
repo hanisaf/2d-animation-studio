@@ -29,7 +29,8 @@ await page.evaluateOnNewDocument(() => {
 await page.setViewport({width:1200,height:1100});
 await page.goto(`http://127.0.0.1:${port}/studio.html`, {waitUntil:'networkidle0'});
 await page.waitForFunction(() => window.ready && window.studio);
-await Promise.all([page.waitForNavigation({waitUntil:'networkidle0'}), page.click('a[href="games/robo-invaders/index.html"]')]);
+if (!await page.$eval("#group-arcade", group => group.open)) await page.click("#group-arcade summary");
+await Promise.all([page.waitForNavigation({waitUntil:'load'}), page.$eval('a[href="games/robo-invaders/index.html"]', link=>link.click())]);
 assert.deepEqual(errors, []);
 // Copy only the three distribution files and block every network request.
 const portableFile = join(portableDir, 'robo-invaders.html');

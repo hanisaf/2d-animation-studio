@@ -20,3 +20,7 @@ The existing game bundles are committed and ready to serve. If you edit game sou
 ## Sharing Chess Club
 
 Copy `games/chess/index.html`, `style.css`, and `runtime.js` into the same folder and open `index.html` in a browser. The bundle includes the portrait rig, piece artwork, and chess rules. The arcade link works when the game is in its arcade directory.
+
+## Sharing Backgammon
+
+Run `npm run build:backgammon` after editing the sources or the Safadi, Sami or Sarah rigs. Share the three files `index.html`, `style.css`, and `runtime.js` from `games/backgammon/` together. Open the copied index directly to play offline. The Arcade link leads back to the directory in the full installation.

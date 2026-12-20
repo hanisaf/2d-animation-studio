@@ -17,6 +17,7 @@
     "build:world-champion": "node scripts/build-world-champion.mjs",
     "build:family-fighter": "node scripts/build-family-fighter.mjs",
     "build:master-match": "node scripts/build-master-match.mjs",
+    "build:backgammon": "node scripts/build-backgammon.mjs",
     "build:chess": "node scripts/build-chess.mjs"
   },
   "dependencies": {

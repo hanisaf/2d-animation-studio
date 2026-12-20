@@ -72,6 +72,7 @@ function selectHero(id, focus = false) {
   }
   $('hero-preview').src = portraits[id]; $('hero-preview').alt = heroes[id].name;
   $('hero-name').textContent = heroes[id].name;
+  $('confirm-hero').textContent = 'Play as ' + heroes[id].name + ' →';
   $('hero-tagline').textContent = taglines[heroIds.indexOf(id)];
   announce(`${heroes[id].name} selected.`);
 }

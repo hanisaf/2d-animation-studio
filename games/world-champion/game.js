@@ -86,7 +86,8 @@ function sync(){
   $('overlay-title').textContent=ready?'CHOOSE YOUR TEAM':paused?'HALF-TIME BREATHER':match.notice;
   $('overlay-label').textContent=paused?'TAKE YOUR TIME':'SCENE 32 · SCREEN TIME';
   $('result-copy').textContent=`Grown-ups ${match.score[0]} — ${match.score[1]} Kids’ Team. ${match.score[team]>match.score[1-team]?'Your team takes the trophy! Now go play outside!':'Time for a rematch?'}`;
-  $('start').textContent=ready?'KICK OFF →':paused?'RESUME →':'PLAY AGAIN →';
+  if(ready) $('direction').textContent=team===0?'Grown-ups attack right →':'← Kids attack left';
+  $('start').textContent=ready?'KICK OFF':paused?'RESUME →':'PLAY AGAIN →';
   $('pause').disabled=ready||finished;$('pause').textContent=paused?'Resume':'Pause';
   $('player-name').textContent='GROWN-UPS';
   $('player-score').textContent=match.score[0];$('kids-score').textContent=match.score[1];

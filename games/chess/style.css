@@ -48,7 +48,7 @@ h1, h2 { font-family: Georgia, serif; }
 h1 {
   font-weight: 700;
   font-size: clamp(2.6rem, 6vw, 4.5rem);
-  letter-spacing: -.055em;
+  letter-spacing: -.035em;
   line-height: .97;
 }
 h1 span { color: var(--gold); }
@@ -280,4 +280,32 @@ dialog h2 { font-size: 1.5rem; }
   .match, .record { padding: 8px; }
   .sidebar { gap: 8px; }
   #history { max-height: 105px; }
+}
+
+/* Leave room for the full board and its turn indicator on laptops. */
+@media (min-width:661px) and (min-height:521px) {
+  main { max-width: calc(48px + 328px + clamp(360px, 100dvh - 220px, 580px)); }
+  .intro { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 20px; margin:12px 0 16px; }
+  .intro h1 { font-size:clamp(34px,6dvh,54px); }
+  .intro p { margin:0; font-size:14px; }
+  .layout { grid-template-columns:minmax(0,1fr) minmax(230px,32%); }
+}
+@media (max-width:660px) and (orientation:portrait) {
+  main { padding-top:max(4px,env(safe-area-inset-top)); }
+  .intro { margin:8px 0 12px; }
+  .intro h1 { font-size:34px; }
+  .intro p { margin-top:4px; }
+  .match { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; padding:10px; }
+  .match .opponent,.match .actions { grid-column:1/-1; margin:0; }
+  .match .opponent { min-height:66px; }
+  .match .opponent canvas { width:108px; height:108px; bottom:-28px; }
+  .match #strength { grid-column:2; grid-row:2/4; align-self:end; }
+  .match label { margin:0 0 4px; }
+  .match select { min-width:0; width:100%; font-size:14px; padding-inline:5px; }
+}
+.opponent:has(canvas:not([hidden]))>div{padding-right:82px}
+.opponent h2{font-size:18px;text-wrap:balance}
+@media(max-width:660px) and (orientation:portrait){
+  .match #strength{margin-top:0}
+  .match .opponent{justify-content:center}
 }

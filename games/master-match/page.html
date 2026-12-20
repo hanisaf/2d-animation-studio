@@ -11,12 +11,12 @@
 <main>
   <header class="arcade-nav">
     <a href="../index.html">← SAFADIS’ ARCADE</a>
-    <span class="edition">5 COLORS · 4 SLOTS · 10 TRIES</span>
+
   </header>
 
   <section class="intro">
     <div>
-      <h1>Master<span>Match</span><small>CODE-BREAKING DUEL · BLUE PLACE · WHITE COLOR</small></h1>
+      <h1>Master<span>Match</span><small>5 COLORS · 4 SLOTS · 10 TRIES</small></h1>
     </div>
   </section>
 
@@ -32,8 +32,8 @@
       <div class="screen selecting" id="screen">
         <section id="setup-screen" aria-labelledby="setup-title">
           <div class="setup-heading">
-            <p class="eyebrow">5 COLORS · BLUE = PLACE &amp; COLOR · WHITE = COLOR ONLY</p>
-            <h2 id="setup-title">MASTER MATCH</h2>
+            <h2 id="setup-title">Set up your match</h2>
+            <p class="clue-key"><b>Blue</b> means right color and slot. <b>White</b> means right color, wrong slot.</p>
           </div>
 
           <div class="setup-layout">
@@ -84,7 +84,7 @@
             </div>
 
             <div class="option-group" role="group" aria-label="Duplicate colors rule">
-              <span class="option-label">SECRET DUPES</span>
+              <span class="option-label">REPEAT COLORS</span>
               <button type="button" id="toggle-dupes" class="seg-btn toggle-btn" aria-pressed="false">Off (Unique Code)</button>
             </div>
           </div>
@@ -102,8 +102,8 @@
 
         <div class="overlay" id="overlay" hidden>
           <div class="overlay-card">
-            <p class="eyebrow" id="overlay-label">ROUND COMPLETE</p>
             <h2 id="overlay-title">CODE CRACKED!</h2>
+            <p class="eyebrow" id="overlay-label">ROUND COMPLETE</p>
             <p class="overlay-copy" id="overlay-copy"></p>
             <div class="reveal-codes" id="reveal-codes" hidden></div>
             <div class="overlay-actions">

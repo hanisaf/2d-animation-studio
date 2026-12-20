@@ -1,0 +1,98 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "games/backgammon/page.html"
+        ],
+        "createdAt": "2026-12-20T02:43:27.413Z",
+        "reason": "Codex verified the Arcade link at 6.46:1 against the brightest gradient stop and header buttons at 10.75:1 against their teal background."
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "games/backgammon/index.html"
+        ],
+        "createdAt": "2026-12-20T02:43:27.442Z",
+        "reason": "Codex verified the Arcade link at 6.46:1 against the brightest gradient stop and header buttons at 10.75:1 against their teal background."
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "games/master-match/page.html"
+        ],
+        "createdAt": "2026-12-20T03:28:51.511Z",
+        "reason": "Codex verified in offline Chrome that the game draws its character portraits at startup and each flagged preview loads with a nonzero natural width at five screen sizes."
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "games/master-match/index.html"
+        ],
+        "createdAt": "2026-12-20T03:28:51.577Z",
+        "reason": "Codex verified in offline Chrome that the game draws its character portraits at startup and each flagged preview loads with a nonzero natural width at five screen sizes."
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "games/world-champion/page.html"
+        ],
+        "createdAt": "2026-12-20T03:28:51.621Z",
+        "reason": "Codex verified in offline Chrome that the game draws its character portraits at startup and each flagged preview loads with a nonzero natural width at five screen sizes."
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "games/world-champion/index.html"
+        ],
+        "createdAt": "2026-12-20T03:28:51.689Z",
+        "reason": "Codex verified in offline Chrome that the game draws its character portraits at startup and each flagged preview loads with a nonzero natural width at five screen sizes."
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "games/robo-invaders/page.html"
+        ],
+        "createdAt": "2026-12-20T03:28:51.758Z",
+        "reason": "Codex verified in offline Chrome that the game draws its character portraits at startup and each flagged preview loads with a nonzero natural width at five screen sizes."
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "games/robo-invaders/index.html"
+        ],
+        "createdAt": "2026-12-20T03:28:51.830Z",
+        "reason": "Codex verified in offline Chrome that the game draws its character portraits at startup and each flagged preview loads with a nonzero natural width at five screen sizes."
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "games/master-match/page.html"
+        ],
+        "createdAt": "2026-12-20T03:28:51.908Z",
+        "reason": "Codex isolated the flagged pair to the arcade cabinet and its pause or result dialog. The dialog temporarily overlays the game and is hidden during play."
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "games/master-match/index.html"
+        ],
+        "createdAt": "2026-12-20T03:28:51.956Z",
+        "reason": "Codex isolated the flagged pair to the arcade cabinet and its pause or result dialog. The dialog temporarily overlays the game and is hidden during play."
+      }
+    ]
+  }
+}
