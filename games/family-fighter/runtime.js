@@ -9857,7 +9857,91 @@ function drawArena(ctx,id){
  const ball=(x,y,r)=>{oval(x,y,r,r,'#f4eddb');poly([[x,y-r*.5],[x+r*.5,y-r*.15],[x+r*.3,y+r*.45],[x-r*.3,y+r*.45],[x-r*.5,y-r*.15]],'#3d5265');};
  const bookshelf=(x,y,w,h)=>{box(x,y,w,h,'#8c7055');box(x+7,y+7,w-14,h-14,'#665e54');for(let row=0;row<4;row++){const bottom=y+45+row*(h-16)/4;for(let col=0;col<12;col++){const bx=x+12+col*(w-22)/12,bh=19+(row*7+col*11)%16;box(bx,bottom-bh,(w-22)/12-3,bh,['#a48eaa','#93b5aa','#cbb17e','#b88072','#8aabc0'][(row+col)%5]);line([[bx+2,bottom-bh+5],[bx+(w-22)/12-5,bottom-bh+5]],'#e4d2ab',1);}box(x+4,bottom+1,w-8,6,'#baa077');}};
  ctx.save();
- if(id==='throne_room'){
+ if(id==='damascus'){
+  gradient('#76c6d5','#fff1c7');
+  cloud(355,130);
+  // Alternating limestone and basalt (ablaq) around a shaded courtyard.
+  for(let y=153;y<360;y+=14)box(0,y,960,14,y%28===13?'#77757a':'#ecd4af');
+  for(const x of [96,288,480,672,864]){
+   box(x-96,143,192,11,'#784738');
+   box(x-96,154,192,4,'#b57848');
+   for(let j=-90;j<96;j+=16)box(x+j,158,8,8,'#764937');
+   for(const [r,c] of [[78,'#f9e2b3'],[70,'#21696d'],[64,'#303f50']]){
+    oval(x,260,r,r*1.25,c);box(x-r,260,2*r,100,c);
+   }
+   for(let j=-48;j<=48;j+=16){
+    const y=267-1.13*Math.sqrt(3600-j*j);
+    box(x+j-6,y,12,Math.max(0,255-y),['#c58c53','#559e94','#bb6961'][(3+j/16)%3]);
+   }
+   for(const dx of [-57,2]){
+    box(x+dx,262,55,98,'#925c40');
+    box(x+dx+5,268,45,85,'#684434');
+    oval(x+dx+27,302,5,5,'#edbc67');
+   }
+  }
+  tiles('#d8c5ad','#b09e91');
+  for(const x of [183,777]){
+   tree(x,349,1.56,'#356350');tree(x-9,321,1.1,'#548051');
+   for(let i=0;i<19;i++)oval(x+Math.sin(i*7)*65,204+i*4,5,6,'#f7ab42');
+   poly([[x-32,315],[x+32,315],[x+22,364],[x-22,364]],'#b65f41');
+   box(x-35,313,70,10,'#df8852');
+  }
+  for(const [y,r,c] of [[364,110,'#386469'],[354,110,'#fff0cd'],[354,98,'#55b5b9'],[342,21,'#efe0bc'],[311,39,'#d7b883'],[305,43,'#fff0cd'],[305,36,'#62bec3']])oval(480,y,r,r*.23,c);
+  box(470,310,20,34,'#e9cca0');
+  for(const d of [-1,1])for(let i=0;i<42;i++)oval(480+d*i*.74,304-i*(42-i)*.09,1.6,2,'#c3f5ed');
+ }else if(id==='hama'){
+  gradient('#79bcc9','#ffdda0');cloud(328,142);cloud(790,183);
+  for(let i=0;i<28;i++){
+   const y=212+(i*31)%67;
+   box(i*36,y,42,108,i%2?'#c39774':'#deb587');
+   box(i*36+10,y+12,9,16,'#896756');
+  }
+  for(let x=0;x<990;x+=75)tree(x,315,.85,'#628065');
+  box(0,302,960,60,'#438b94');
+  for(let i=0;i<80;i++)box(i*117%960,308+i*17%49,28,2,'#88c5ba');
+  for(let x=0;x<960;x+=120){
+   box(x,186,120,16,'#c59469');box(x-15,191,30,125,'#aa795a');
+   ctx.beginPath();ctx.arc(x+60,246,52,Math.PI,2*Math.PI);ctx.strokeStyle='#d9ae7b';ctx.lineWidth=17;ctx.stroke();
+  }
+  // Wooden norias lift water from the Orontes to the aqueduct.
+  for(const [x,y,r] of [[765,236,90],[216,214,123]]){
+   ctx.save();ctx.translate(x,y);
+   for(let i=0;i<36;i++){
+    ctx.rotate(Math.PI/18);
+    if(i%2===0)line([[0,0],[r,0]],'#643e30',5);
+    line([[r*.47,0],[r*.96,r*.17]],'#985738',3);
+    box(r-9,-6,17,12,'#79432c');box(r-6,-6,14,3,'#e3a25b');
+   }
+   for(const radius of [r,r*.88,r*.48]){
+    ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.strokeStyle='#59392e';ctx.lineWidth=6;ctx.stroke();
+   }
+   oval(0,0,17,17,'#56352b');oval(0,0,9,9,'#ce8747');ctx.restore();
+  }
+  box(0,348,960,14,'#f2d19d');tiles('#c69c74','#a88165');
+ }else if(id==='palmyra'){
+  gradient('#92628a','#ffbb72');
+  oval(480,177,54,54,'#ffe5a0');
+  for(let i=0;i<3;i++){
+   const ridge=[[0,360]];
+   for(let x=0;x<=960;x+=60)ridge.push([x,219+i*42+Math.sin(x*.014+i)*24+Math.cos(x*.026)*12]);
+   poly([...ridge,[960,360]],['#ae6470','#c67a64','#df9967'][i]);
+  }
+  for(const d of [-1,1]){
+   for(let i=6;i>=0;i--){
+    const s=.75**i,x=480+d*(58+367*s),y=297+57*s;
+    ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+    if(i!==2){
+     box(d===1?-111:-40,-243,151,26,'#e1a563');
+     box(d===1?-111:-40,-225,151,8,'#91534b');
+    }
+    column(0,i===2?-144:-210,i===2?144:210);
+    for(let j=-35;j<=35;j+=14)oval(j,i===2?-151:-217,7,10,'#efbf7d');
+    box(-34,-4,68,12,'#bb7650');box(-39,6,78,6,'#ffd390');
+    ctx.restore();
+   }
+  }
+  tiles('#dfa470','#c7885c');
+ }else if(id==='throne_room'){
   gradient('#eed3cd','#d49eb1');
   // Vaulted pastel hall, jewel windows and Princess Pearl's gold throne.
   for(const x of [140,480,820]){
@@ -10042,6 +10126,9 @@ function drawArena(ctx,id){
 }
 
 const ARENAS = [
+ {id:'damascus',name:'Old Damascus Courtyard'},
+ {id:'hama',name:'Hama Waterwheels'},
+ {id:'palmyra',name:'Palmyra Colonnade'},
  {id:'throne_room',name:'Pearl’s Throne Room'},
  {id:'safadi_study',name:'Safadi’s Study'},
  {id:'school_gym',name:'Dove Creek Gym'},
@@ -10064,13 +10151,19 @@ const ATTACKS = {
  special: {move:'special', duration:1.2, range:235, damage:23}
 };
 class Tournament {
- constructor(random = Math.random) { this.random=random; this.state='select'; this.elapsed=0; }
- start(id) { this.hero=id; this.opponents=ROSTER.map(r=>r[0]).filter(x=>x!==id); this.index=0; this.matchVictories=0; this.match(); }
- get arena() { return ARENAS[Math.min(this.index ?? 0,(this.opponents?.length ?? 1)-1) % ARENAS.length]; }
+ constructor(random = Math.random) { this.random=random; this.state='select'; this.elapsed=0; this.routeOffset=0; }
+ start(id) {
+  // Keep the three Syrian stops and rotate nine of the original twelve per run.
+  const originals=ARENAS.slice(3);
+  this.route=Array.from({length:12},(_,i)=>i%4===0 ? ARENAS[i/4] :
+   originals[(this.routeOffset+i-1-Math.floor(i/4))%originals.length]);
+  this.routeOffset=(this.routeOffset+9)%originals.length;
+  this.hero=id; this.opponents=ROSTER.map(r=>r[0]).filter(x=>x!==id); this.index=0; this.matchVictories=0; this.match(); }
+ get arena() { return this.route?.[Math.min(this.index,11)] ?? ARENAS[0]; }
  match() { this.wins=[0,0]; this.round=1; this.newRound(); }
  newRound() {
   this.fighters=[this.make(this.hero,300,1),this.make(this.opponents[this.index],660,-1)];
-  this.timer=60; this.phaseTime=1.3; this.state='intro'; this.aiTime=.3; this.flash=0; this.message=`ROUND ${this.round}`;
+  this.timer=60; this.phaseTime=1.3; this.state='intro'; this.ai={}; this.aiTime=.5; this.flash=0; this.message=`ROUND ${this.round}`;
  }
  make(id,x,facing) { return {id,x,facing,hp:100,y:0,vy:0,move:'stance',moveTime:0,attack:null,stun:0,block:false,crouch:false,energy:100}; }
  pause() { if(['fight','intro','roundEnd','matchWin','matchLost'].includes(this.state)) { this.previous=this.state; this.state='paused'; } else if(this.state==='paused') this.state=this.previous; }
@@ -10111,8 +10204,22 @@ class Tournament {
   this.timer=Math.max(0,this.timer-dt);
   const [a,b]=this.fighters, gap=Math.abs(a.x-b.x);
   this.aiTime-=dt;
-  if(this.aiTime<=0){this.aiTime=.22+this.random()*.35;const r=this.random();this.ai={left:gap>112&&b.x>a.x,right:gap>112&&b.x<a.x,block:!!a.attack&&r<.48,crouch:r>.92,jump:r>.96,punch:gap<115&&r<.55,kick:gap<150&&r>=.55&&r<.85,special:gap<230&&r>=.85};}
-  this.control(a,input,dt);this.control(b,this.ai||{},dt);
+  if(this.aiTime<=0){
+   this.aiTime=.48+this.random()*.35;
+   const r=this.random();
+   this.ai={block:!!a.attack&&r<.22,crouch:r>.94,jump:r>.9&&r<=.94};
+   if(!b.attack && !b.stun && !this.ai.block){
+    this.ai.punch=gap<=108 && r<.42;
+    this.ai.kick=gap<=142 && r>=.42 && r<.72;
+    this.ai.special=gap<=230 && r>=.72 && r<.8;
+   }
+   this.ai.approach=gap>100;
+  }
+  const advance=this.ai.approach && gap>100;
+  this.control(a,input,dt);
+  this.control(b,{...this.ai,left:advance&&b.x>a.x,right:advance&&b.x<a.x},dt);
+  // A rival chooses one strike per decision. Players can still hold to repeat.
+  this.ai.punch=this.ai.kick=this.ai.special=false;
   // Preserve readable spacing and prevent fighters walking through one another.
   if(Math.abs(a.x-b.x)<74){const direction=a.x<b.x?1:-1,mid=(a.x+b.x)/2;a.x=mid-37*direction;b.x=mid+37*direction;}
   for(const f of this.fighters)f.x=Math.max(100,Math.min(860,f.x));
@@ -10125,7 +10232,8 @@ class Tournament {
     attack.hit=true;
     if(Math.abs(attacker.x-target.x)<=attack.range&&Math.abs(attacker.y-target.y)<100){
      const blocked=target.block&&target.stun<=0;
-     const damage=blocked?Math.ceil(attack.damage*.15):attack.damage;
+     const power=attacker===b ? Math.round(attack.damage*.7) : attack.damage;
+     const damage=blocked?Math.ceil(power*.15):power;
      target.hp=Math.max(0,target.hp-damage);target.stun=blocked?.17:.3;
      target.move=blocked?(target.crouch?'block recoil low':'block recoil high'):'hit body';target.moveTime=0;
      if(!blocked)target.attack=null;

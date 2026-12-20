@@ -1,4 +1,7 @@
 export const ARENAS = [
+ {id:'damascus',name:'Old Damascus Courtyard'},
+ {id:'hama',name:'Hama Waterwheels'},
+ {id:'palmyra',name:'Palmyra Colonnade'},
  {id:'throne_room',name:'Pearl’s Throne Room'},
  {id:'safadi_study',name:'Safadi’s Study'},
  {id:'school_gym',name:'Dove Creek Gym'},
@@ -21,13 +24,19 @@ export const ATTACKS = {
  special: {move:'special', duration:1.2, range:235, damage:23}
 };
 export class Tournament {
- constructor(random = Math.random) { this.random=random; this.state='select'; this.elapsed=0; }
- start(id) { this.hero=id; this.opponents=ROSTER.map(r=>r[0]).filter(x=>x!==id); this.index=0; this.matchVictories=0; this.match(); }
- get arena() { return ARENAS[Math.min(this.index ?? 0,(this.opponents?.length ?? 1)-1) % ARENAS.length]; }
+ constructor(random = Math.random) { this.random=random; this.state='select'; this.elapsed=0; this.routeOffset=0; }
+ start(id) {
+  // Keep the three Syrian stops and rotate nine of the original twelve per run.
+  const originals=ARENAS.slice(3);
+  this.route=Array.from({length:12},(_,i)=>i%4===0 ? ARENAS[i/4] :
+   originals[(this.routeOffset+i-1-Math.floor(i/4))%originals.length]);
+  this.routeOffset=(this.routeOffset+9)%originals.length;
+  this.hero=id; this.opponents=ROSTER.map(r=>r[0]).filter(x=>x!==id); this.index=0; this.matchVictories=0; this.match(); }
+ get arena() { return this.route?.[Math.min(this.index,11)] ?? ARENAS[0]; }
  match() { this.wins=[0,0]; this.round=1; this.newRound(); }
  newRound() {
   this.fighters=[this.make(this.hero,300,1),this.make(this.opponents[this.index],660,-1)];
-  this.timer=60; this.phaseTime=1.3; this.state='intro'; this.aiTime=.3; this.flash=0; this.message=`ROUND ${this.round}`;
+  this.timer=60; this.phaseTime=1.3; this.state='intro'; this.ai={}; this.aiTime=.5; this.flash=0; this.message=`ROUND ${this.round}`;
  }
  make(id,x,facing) { return {id,x,facing,hp:100,y:0,vy:0,move:'stance',moveTime:0,attack:null,stun:0,block:false,crouch:false,energy:100}; }
  pause() { if(['fight','intro','roundEnd','matchWin','matchLost'].includes(this.state)) { this.previous=this.state; this.state='paused'; } else if(this.state==='paused') this.state=this.previous; }
@@ -68,8 +77,22 @@ export class Tournament {
   this.timer=Math.max(0,this.timer-dt);
   const [a,b]=this.fighters, gap=Math.abs(a.x-b.x);
   this.aiTime-=dt;
-  if(this.aiTime<=0){this.aiTime=.22+this.random()*.35;const r=this.random();this.ai={left:gap>112&&b.x>a.x,right:gap>112&&b.x<a.x,block:!!a.attack&&r<.48,crouch:r>.92,jump:r>.96,punch:gap<115&&r<.55,kick:gap<150&&r>=.55&&r<.85,special:gap<230&&r>=.85};}
-  this.control(a,input,dt);this.control(b,this.ai||{},dt);
+  if(this.aiTime<=0){
+   this.aiTime=.48+this.random()*.35;
+   const r=this.random();
+   this.ai={block:!!a.attack&&r<.22,crouch:r>.94,jump:r>.9&&r<=.94};
+   if(!b.attack && !b.stun && !this.ai.block){
+    this.ai.punch=gap<=108 && r<.42;
+    this.ai.kick=gap<=142 && r>=.42 && r<.72;
+    this.ai.special=gap<=230 && r>=.72 && r<.8;
+   }
+   this.ai.approach=gap>100;
+  }
+  const advance=this.ai.approach && gap>100;
+  this.control(a,input,dt);
+  this.control(b,{...this.ai,left:advance&&b.x>a.x,right:advance&&b.x<a.x},dt);
+  // A rival chooses one strike per decision. Players can still hold to repeat.
+  this.ai.punch=this.ai.kick=this.ai.special=false;
   // Preserve readable spacing and prevent fighters walking through one another.
   if(Math.abs(a.x-b.x)<74){const direction=a.x<b.x?1:-1,mid=(a.x+b.x)/2;a.x=mid-37*direction;b.x=mid+37*direction;}
   for(const f of this.fighters)f.x=Math.max(100,Math.min(860,f.x));
@@ -82,7 +105,8 @@ export class Tournament {
     attack.hit=true;
     if(Math.abs(attacker.x-target.x)<=attack.range&&Math.abs(attacker.y-target.y)<100){
      const blocked=target.block&&target.stun<=0;
-     const damage=blocked?Math.ceil(attack.damage*.15):attack.damage;
+     const power=attacker===b ? Math.round(attack.damage*.7) : attack.damage;
+     const damage=blocked?Math.ceil(power*.15):power;
      target.hp=Math.max(0,target.hp-damage);target.stun=blocked?.17:.3;
      target.move=blocked?(target.crouch?'block recoil low':'block recoil high'):'hit body';target.moveTime=0;
      if(!blocked)target.attack=null;

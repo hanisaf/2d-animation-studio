@@ -398,8 +398,9 @@
   }
 
   // Kringle Cookie's wheeled luggage trolley stacked with 4 colorful suitcases (Panels 3–4!)
-  function drawLuggageCart(x, y, s, t = 0, rollPhase = 0) {
-    const wobY = Math.abs(Math.sin(t * 7.5)) * 0.14 * s;
+  function drawLuggageCart(x, y, s, t = 0, rollPhase = 0, parking = null) {
+    const motion = parking ? Math.sin(Math.PI * parking.park) : 1;
+    const wobY = Math.abs(Math.sin(t * 7.5)) * 0.14 * s * motion;
     const tilt = Math.sin(t * 6.5) * 0.025;
 
     // Soft contact shadow
@@ -432,16 +433,17 @@
 
     // Brass-wood flatbed
     rrect(-2.0 * s, -1.75 * s - wobY * 0.4, 7.6 * s, 0.85 * s, 0.25 * s, { fill: '#D2A154', stroke: INK, lwPx: lw });
+    const handleY = parking ? -4.8 : -7.2;
     // Upright push-bar on left
     line([
       [-1.7 * s, -1.7 * s - wobY * 0.4],
-      [-2.1 * s, -7.2 * s - wobY * 0.5],
-      [-3.1 * s, -7.2 * s - wobY * 0.5],
+      [-2.1 * s, handleY * s - wobY * 0.5],
+      [-3.1 * s, handleY * s - wobY * 0.5],
     ], { stroke: '#B88940', lwPx: Math.max(3.6, s * 0.28) });
     line([
       [-1.7 * s, -1.7 * s - wobY * 0.4],
-      [-2.1 * s, -7.2 * s - wobY * 0.5],
-      [-3.1 * s, -7.2 * s - wobY * 0.5],
+      [-2.1 * s, handleY * s - wobY * 0.5],
+      [-3.1 * s, handleY * s - wobY * 0.5],
     ], { stroke: INK, lwPx: lw * 0.55 });
     // Front curved bumper on right
     line([
@@ -449,6 +451,11 @@
       [5.6 * s, -5.2 * s - wobY * 0.4],
     ], { stroke: '#B88940', lwPx: Math.max(3.0, s * 0.22) });
 
+    // Set the stack down toward the camera before rolling the empty cart away.
+    if (parking) {
+      const u = parking.unload;
+      X.translate(lerp(0, parking.dropX - x, u), 100 * u - 55 * Math.sin(Math.PI * u));
+    }
     // Stack of 4 storybook suitcases wobbling slightly!
     const cases = [
       { cx: 1.8, cy: -2.85, w: 6.1, h: 2.15, col: '#489396', trim: '#EBF7F5', rot: tilt * 0.5 },
@@ -456,10 +463,11 @@
       { cx: 1.6, cy: -6.85, w: 4.4, h: 1.78, col: '#F1C664', trim: '#FFF8E2', rot: 0.05 + tilt * 1.3 },
       { cx: 1.9, cy: -8.50, w: 3.3, h: 1.50, col: '#9B82C4', trim: '#F4EEFA', rot: -0.06 + tilt * 1.8 },
     ];
+    const carried = 1 - (parking?.unload ?? 0);
     for (const c of cases) {
       X.save();
-      X.translate(c.cx * s, c.cy * s - wobY);
-      X.rotate(c.rot);
+      X.translate(c.cx * s, c.cy * s - wobY * carried);
+      X.rotate(c.rot * carried);
       const cw = c.w * s, ch = c.h * s;
       // Handle on top of topmost bag
       if (c.w < 3.6) {
@@ -589,13 +597,14 @@
       }
     }
 
-    // Optional Crumble Cookie two dangling bags (one in each hand!)
-    if (id === 'crumble' && opts.bags) {
-      const swing = Math.sin(t * 7.2) * (opts.bagSwing ?? 0.16);
+    // Keep each suitcase attached to its animated mitten.
+    if (opts.bags) {
+      const [left, right] = opts.caseColors ?? ['#E4849E', '#4F9DA0'];
+      const swing = Math.sin(t * 7.2 + (opts.bagPhase ?? 0)) * (opts.bagSwing ?? 0.16);
       const lh = A.handL || [x - 4.4 * s, y - 3.6 * s];
       const rh = A.handR || [x + 4.4 * s, y - 3.6 * s];
-      drawTravelBag(lh[0] - 0.4 * s, lh[1] + 0.1 * s, s * 0.92, '#E4849E', '#FFF2F6', swing);
-      drawTravelBag(rh[0] + 0.4 * s, rh[1] + 0.1 * s, s * 0.92, '#4F9DA0', '#EAF7F6', -swing * 0.9);
+      drawTravelBag(lh[0] - 0.4 * s, lh[1] + 0.1 * s, s * 0.92, left, '#FFF2F6', swing);
+      drawTravelBag(rh[0] + 0.4 * s, rh[1] + 0.1 * s, s * 0.92, right, '#EAF7F6', -swing * 0.9);
     }
 
     // Draw plushie emotes in screen space right above the character's head
@@ -1199,7 +1208,22 @@
     const anchors = {};
     // Background friends gently catch up in the sunlit mid-distance
     const catchUp = easeOut(seg(lt, 0, 5.5));
-    const kringleX = lerp(825, 920, catchUp);
+    const unload = easeInOut(seg(lt, 1.1, 2.1));
+    const park = easeInOut(seg(lt, 2.4, 6.4));
+    const returnWalk = easeInOut(seg(lt, 6.8, 9.8));
+    const cartX = lerp(965, 1730, park);
+    const kringleX = lerp(cartX - 112, 890, returnWalk);
+    const stepping = 0.24 * Math.sin(Math.PI * park) + Math.sin(Math.PI * returnWalk);
+
+    // Airport cart return beside the promenade.
+    line([[1780, 812], [1780, 580]], { stroke: INK, lwPx: 8 });
+    rrect(1665, 545, 230, 63, 14, { fill: DAMASCUS_TEAL, stroke: INK, lwPx: 4 });
+    X.save();
+    X.textAlign = 'center';
+    X.font = 'bold 30px Georgia, serif';
+    X.fillStyle = '#FFF8E2';
+    X.fillText('Cart Return', 1780, 587);
+    X.restore();
 
     // Phase beats inside Shot 5:
     //   0.0–2.6s: Eve asks "Then where are we going?" (puzzled)
@@ -1222,11 +1246,13 @@
       },
       {
         id: 'kringle', x: kringleX, y: 828, s: 13.6,
-        opts: { t, bounce: 0.5, armR: -0.7, eyes: bertieWarm ? 'happy' : 'open', seed: 2.8 },
+        opts: { t, bounce: 0.25, armR: lerp(-0.85, -0.15, returnWalk),
+          jump: stepping * Math.abs(Math.sin(lt * 9)) * 0.65,
+          lookX: lt < 6.7 ? 0.65 : -0.65, eyes: bertieWarm ? 'happy' : 'open', seed: 2.8 },
       },
       {
         y: 831,
-        custom: () => drawLuggageCart(kringleX + 86, 830, 13.6, t, kringleX * 0.03),
+        custom: () => drawLuggageCart(cartX, 830, 13.6, t, cartX * 0.09, { unload, park, dropX: 965 }),
       },
       // Foreground two-shot: Bertie & Eve facing each other!
       {
@@ -1288,31 +1314,33 @@
     const walk = easeInOut(seg(lt, 0, dur));
 
     // All five Palm Pals strolling happily down the sunlit lane toward the arched doorway (x≈1280, y≈710)
-    const bertieX = lerp(985, 1255, walk);
+    const bertieX = lerp(1410, 1430, walk);
     const bertieY = lerp(880, 772, walk);
     const bertieS = lerp(17.8, 12.2, walk);
 
-    const eveX = lerp(835, 1150, walk);
+    const eveX = lerp(1100, 1215, walk);
     const eveY = lerp(906, 792, walk);
     const eveS = lerp(18.8, 13.0, walk);
 
-    const zelieX = lerp(675, 1025, walk);
+    const zelieX = lerp(835, 1020, walk);
     const zelieY = lerp(932, 816, walk);
     const zelieS = lerp(19.4, 13.6, walk);
 
-    const crumbleX = lerp(505, 885, walk);
+    const crumbleX = lerp(545, 820, walk);
     const crumbleY = lerp(958, 840, walk);
     const crumbleS = lerp(20.0, 14.2, walk);
 
-    const kringleX = lerp(215, 625, walk);
+    const kringleX = lerp(215, 580, walk);
     const kringleY = lerp(984, 868, walk);
     const kringleS = lerp(20.4, 14.6, walk);
 
+    const cheer = Math.sin(Math.PI * seg(lt, 4.6, 5.3));
+    const carrying = { bags: true, armL: 0.32, armR: -0.32 };
     const items = [
       {
         id: 'bertie', x: bertieX, y: bertieY, s: bertieS,
         opts: {
-          t, bounce: 0.75, drive: 0.9,
+          t, ...carrying, bagPhase: 3, caseColors: ['#489396', '#F1C664'], bounce: 0.75, drive: 0.9,
           jump: Math.abs(Math.sin(t * 7.0)) * 0.45,
           eyes: 'happy', restMouth: 'grin', lookX: 0.55, seed: 0.2,
         },
@@ -1323,7 +1351,7 @@
           t, backpack: true, backpackSide: -1,
           jump: Math.abs(Math.sin(t * 8.4 + 0.5)) * 0.95,
           rot: Math.sin(t * 4.2) * 0.06,
-          armL: 0.7, armR: -0.75,
+          ...carrying, bagPhase: 2, caseColors: ['#9B82C4', '#E47E9E'],
           eyes: 'sparkle', restMouth: 'laugh', lookX: 0.5,
           emote: lt > 1.2 ? 'spark' : undefined,
           emoteK: seg(lt, 1.2, 1.7),
@@ -1334,31 +1362,27 @@
         id: 'zelie', x: zelieX, y: zelieY, s: zelieS,
         opts: {
           t, bounce: 0.95, giggle: 0.85,
-          jump: Math.abs(Math.sin(t * 7.8 + 1.1)) * 0.65,
+          armL: 0.25 + cheer, armR: -0.25 - cheer,
+          jump: 2.3 * cheer + Math.abs(Math.sin(t * 7.8 + 1.1)) * 0.65,
           eyes: 'happy', restMouth: 'grin', lookX: 0.45,
-          emote: lt > 1.8 ? 'heart' : undefined,
-          emoteK: seg(lt, 1.8, 2.3),
+          emote: lt > 4.55 ? 'heart' : undefined,
+          emoteK: seg(lt, 4.55, 4.8),
           seed: 1.7,
         },
       },
       {
         id: 'crumble', x: crumbleX, y: crumbleY, s: crumbleS,
         opts: {
-          t, bounce: 0.75, armL: 0.2, armR: -0.2,
-          bags: true, bagSwing: 0.18,
+          t, ...carrying, bagPhase: 1, bounce: 0.75,
           eyes: 'happy', restMouth: 'smile', lookX: 0.45, seed: 3.6,
         },
       },
       {
         id: 'kringle', x: kringleX, y: kringleY, s: kringleS,
         opts: {
-          t, bounce: 0.75, armR: -0.78, armL: 0.22,
+          t, ...carrying, caseColors: ['#F1C664', '#9B82C4'], bounce: 0.75,
           eyes: 'happy', restMouth: 'grin', lookX: 0.5, seed: 2.9,
         },
-      },
-      {
-        y: kringleY + 3,
-        custom: () => drawLuggageCart(kringleX + kringleS * 6.0, kringleY + 2, kringleS, t, kringleX * 0.04),
       },
     ];
 
@@ -1371,6 +1395,11 @@
       seg(lt, 1.0, 1.8) * (1 - seg(lt, 5.2, 5.9)),
       118
     );
+
+    showBubbles(t, anchors, {
+      kringle: { x: kringleX + 110, y: 475, size: 39, maxW: 520 },
+      zelie: { x: zelieX + 135, y: 450, size: 46 },
+    });
 
     // Gentle warm parchment-plum fade out in the last 0.75 s
     const fadeOut = easeIn(seg(lt, dur - 0.75, dur));

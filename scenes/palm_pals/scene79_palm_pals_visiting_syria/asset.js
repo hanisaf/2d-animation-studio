@@ -3,6 +3,9 @@
   const V_EVE = { style: 'bouncy', baseHz: 378, brightness: 1.16, level: .12, pan: .12 };
   const V_BERTIE = { style: 'measured', baseHz: 264, brightness: 1.04, level: .13, pan: -.14 };
 
+  const V_KRINGLE = { style: 'measured', baseHz: 296, brightness: 1.08, level: .13, pan: -.22 };
+  const V_ZELIE = { style: 'bouncy', baseHz: 425, brightness: 1.18, level: .12, pan: .08 };
+
   asset({
     title: 'Palm Pals Visiting Syria (Storybook Edition)',
     logline: 'Eve Earth, Bertie Red Bus, Zelie, Kringle, and Crumble exit Damascus International Airport for Syria—only for Bertie to remind an overexcited Eve that they are staying at Great-Grandpa and Great-Grandma’s!',
@@ -55,6 +58,10 @@
       { at: 32.7, speaker: 'bertie', voice: V_BERTIE, text: "We're going to stay at *family*.", cps: 20, hold: 0.9 },
       { at: 35.3, speaker: 'bertie', voice: V_BERTIE, text: 'At *Great-Grandpa* and *Great-Grandma*!', cps: 20, hold: 0.9 },
       { at: 38.0, speaker: 'eve', voice: V_EVE, text: 'Oh... *yeah*.', cps: 15, hold: 1.3 },
+      // Shot 6 (40–46 s): Two hands full, except for Zelie
+      { at: 40.1, speaker: 'kringle', voice: V_KRINGLE, text: 'Everyone, hold a *suitcase* in each hand!', cps: 22, hold: .5 },
+      { at: 42.4, speaker: 'kringle', voice: V_KRINGLE, text: "Except *Zelie*! She's the youngest.", cps: 20, hold: .55 },
+      { at: 44.6, speaker: 'zelie', voice: V_ZELIE, text: '*Yay!*', cps: 10, hold: .75 },
     ],
   });
 })();

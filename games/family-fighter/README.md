@@ -12,8 +12,10 @@ Sound effects accompany attacks, jumps, hits, blocks, round starts and results. 
 
 ## Fight locations
 
+Rivals deal about 30% less damage and choose one strike at a time. Your attacks retain full power.
+
 Twelve side-view arenas adapt the studio locations: Pearl’s Throne Room (pastel columns and stained glass), Safadi’s Study (bookcases and chalkboard), Dove Creek Gym (maple court and Doves scoreboard), Ancient Athens (Acropolis and olive trees), County Soccer Field (goals and bleachers), Sami’s Clinic (X-ray and heart monitor), Roman Bath (sea-facing arches, turquoise pool and steam), Science Room (flasks and periodic table), Alma’s Bedroom (fairy lights and heart headboard), Housam’s Bedroom (soccer duvet and laptop), School Library (reading-dragon mural and rainbow rug), and Family House (red brick and columned porch).
 
-The arena changes with each rival, visits each location once across the twelve-match tournament, and stays fixed for all rounds against that rival. Restarting the tournament returns to the throne room. Backgrounds are cached at 1920×1080; all locations share the same combat boundaries and floor. No additional distribution files are needed. Run `CHROME=/path/to/chrome node scripts/test-family-fighter-arenas.mjs` for rendering checks and a contact sheet.
+Old Damascus Courtyard, Hama Waterwheels and Palmyra Colonnade open matches 1, 5 and 9. The other nine stops rotate through the original locations on successive tournaments in the same session. Each rival keeps one arena across rounds. Backgrounds are cached at 1920×1080; all locations share the same combat boundaries and floor. No additional distribution files are needed. Run `CHROME=/path/to/chrome node scripts/test-family-fighter-arenas.mjs` for rendering checks and a contact sheet.
 
 The tournament ends after all twelve rivals, showing total match wins and losses. Winning all twelve earns the family crown. There is no rematch stop.

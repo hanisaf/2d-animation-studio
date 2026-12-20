@@ -17,7 +17,91 @@ export function drawArena(ctx,id){
  const ball=(x,y,r)=>{oval(x,y,r,r,'#f4eddb');poly([[x,y-r*.5],[x+r*.5,y-r*.15],[x+r*.3,y+r*.45],[x-r*.3,y+r*.45],[x-r*.5,y-r*.15]],'#3d5265');};
  const bookshelf=(x,y,w,h)=>{box(x,y,w,h,'#8c7055');box(x+7,y+7,w-14,h-14,'#665e54');for(let row=0;row<4;row++){const bottom=y+45+row*(h-16)/4;for(let col=0;col<12;col++){const bx=x+12+col*(w-22)/12,bh=19+(row*7+col*11)%16;box(bx,bottom-bh,(w-22)/12-3,bh,['#a48eaa','#93b5aa','#cbb17e','#b88072','#8aabc0'][(row+col)%5]);line([[bx+2,bottom-bh+5],[bx+(w-22)/12-5,bottom-bh+5]],'#e4d2ab',1);}box(x+4,bottom+1,w-8,6,'#baa077');}};
  ctx.save();
- if(id==='throne_room'){
+ if(id==='damascus'){
+  gradient('#76c6d5','#fff1c7');
+  cloud(355,130);
+  // Alternating limestone and basalt (ablaq) around a shaded courtyard.
+  for(let y=153;y<360;y+=14)box(0,y,960,14,y%28===13?'#77757a':'#ecd4af');
+  for(const x of [96,288,480,672,864]){
+   box(x-96,143,192,11,'#784738');
+   box(x-96,154,192,4,'#b57848');
+   for(let j=-90;j<96;j+=16)box(x+j,158,8,8,'#764937');
+   for(const [r,c] of [[78,'#f9e2b3'],[70,'#21696d'],[64,'#303f50']]){
+    oval(x,260,r,r*1.25,c);box(x-r,260,2*r,100,c);
+   }
+   for(let j=-48;j<=48;j+=16){
+    const y=267-1.13*Math.sqrt(3600-j*j);
+    box(x+j-6,y,12,Math.max(0,255-y),['#c58c53','#559e94','#bb6961'][(3+j/16)%3]);
+   }
+   for(const dx of [-57,2]){
+    box(x+dx,262,55,98,'#925c40');
+    box(x+dx+5,268,45,85,'#684434');
+    oval(x+dx+27,302,5,5,'#edbc67');
+   }
+  }
+  tiles('#d8c5ad','#b09e91');
+  for(const x of [183,777]){
+   tree(x,349,1.56,'#356350');tree(x-9,321,1.1,'#548051');
+   for(let i=0;i<19;i++)oval(x+Math.sin(i*7)*65,204+i*4,5,6,'#f7ab42');
+   poly([[x-32,315],[x+32,315],[x+22,364],[x-22,364]],'#b65f41');
+   box(x-35,313,70,10,'#df8852');
+  }
+  for(const [y,r,c] of [[364,110,'#386469'],[354,110,'#fff0cd'],[354,98,'#55b5b9'],[342,21,'#efe0bc'],[311,39,'#d7b883'],[305,43,'#fff0cd'],[305,36,'#62bec3']])oval(480,y,r,r*.23,c);
+  box(470,310,20,34,'#e9cca0');
+  for(const d of [-1,1])for(let i=0;i<42;i++)oval(480+d*i*.74,304-i*(42-i)*.09,1.6,2,'#c3f5ed');
+ }else if(id==='hama'){
+  gradient('#79bcc9','#ffdda0');cloud(328,142);cloud(790,183);
+  for(let i=0;i<28;i++){
+   const y=212+(i*31)%67;
+   box(i*36,y,42,108,i%2?'#c39774':'#deb587');
+   box(i*36+10,y+12,9,16,'#896756');
+  }
+  for(let x=0;x<990;x+=75)tree(x,315,.85,'#628065');
+  box(0,302,960,60,'#438b94');
+  for(let i=0;i<80;i++)box(i*117%960,308+i*17%49,28,2,'#88c5ba');
+  for(let x=0;x<960;x+=120){
+   box(x,186,120,16,'#c59469');box(x-15,191,30,125,'#aa795a');
+   ctx.beginPath();ctx.arc(x+60,246,52,Math.PI,2*Math.PI);ctx.strokeStyle='#d9ae7b';ctx.lineWidth=17;ctx.stroke();
+  }
+  // Wooden norias lift water from the Orontes to the aqueduct.
+  for(const [x,y,r] of [[765,236,90],[216,214,123]]){
+   ctx.save();ctx.translate(x,y);
+   for(let i=0;i<36;i++){
+    ctx.rotate(Math.PI/18);
+    if(i%2===0)line([[0,0],[r,0]],'#643e30',5);
+    line([[r*.47,0],[r*.96,r*.17]],'#985738',3);
+    box(r-9,-6,17,12,'#79432c');box(r-6,-6,14,3,'#e3a25b');
+   }
+   for(const radius of [r,r*.88,r*.48]){
+    ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.strokeStyle='#59392e';ctx.lineWidth=6;ctx.stroke();
+   }
+   oval(0,0,17,17,'#56352b');oval(0,0,9,9,'#ce8747');ctx.restore();
+  }
+  box(0,348,960,14,'#f2d19d');tiles('#c69c74','#a88165');
+ }else if(id==='palmyra'){
+  gradient('#92628a','#ffbb72');
+  oval(480,177,54,54,'#ffe5a0');
+  for(let i=0;i<3;i++){
+   const ridge=[[0,360]];
+   for(let x=0;x<=960;x+=60)ridge.push([x,219+i*42+Math.sin(x*.014+i)*24+Math.cos(x*.026)*12]);
+   poly([...ridge,[960,360]],['#ae6470','#c67a64','#df9967'][i]);
+  }
+  for(const d of [-1,1]){
+   for(let i=6;i>=0;i--){
+    const s=.75**i,x=480+d*(58+367*s),y=297+57*s;
+    ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+    if(i!==2){
+     box(d===1?-111:-40,-243,151,26,'#e1a563');
+     box(d===1?-111:-40,-225,151,8,'#91534b');
+    }
+    column(0,i===2?-144:-210,i===2?144:210);
+    for(let j=-35;j<=35;j+=14)oval(j,i===2?-151:-217,7,10,'#efbf7d');
+    box(-34,-4,68,12,'#bb7650');box(-39,6,78,6,'#ffd390');
+    ctx.restore();
+   }
+  }
+  tiles('#dfa470','#c7885c');
+ }else if(id==='throne_room'){
   gradient('#eed3cd','#d49eb1');
   // Vaulted pastel hall, jewel windows and Princess Pearl's gold throne.
   for(const x of [140,480,820]){

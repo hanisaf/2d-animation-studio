@@ -5,7 +5,7 @@ import {ARENAS} from '../games/family-fighter/model.js';
 const browser=await puppeteer.launch({executablePath:process.env.CHROME,headless:true,args:['--no-sandbox']});
 try{
  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.setViewport({width:1920,height:3240});await page.setContent('<canvas width="1920" height="3240"></canvas><style>body{margin:0}</style>');
+ await page.setViewport({width:1920,height:4320});await page.setContent('<canvas width="1920" height="4320"></canvas><style>body{margin:0}</style>');
  await page.addScriptTag({content:(await readFile('games/family-fighter/arenas.js','utf8')).replace(/^export /gm,'')});
  for(const path of ['engine/core.js','engine/timeline.js'])await page.addScriptTag({content:await readFile(path,'utf8')});
  for(const id of ['sami','dragon']){
@@ -31,7 +31,7 @@ try{
   }
   return results;
  },ARENAS);
- assert.equal(new Set(hashes).size,ARENAS.length,'twelve distinct complete arena renders');assert.deepEqual(errors,[]);
+ assert.equal(new Set(hashes).size,ARENAS.length,'fifteen distinct complete arena renders');assert.deepEqual(errors,[]);
  await mkdir('out',{recursive:true});await page.screenshot({path:'out/family-fighter-arenas.png',fullPage:true});
- console.log('Twelve arenas rendered with fighters: distinct, opaque, restored transforms; contact sheet saved.');
+ console.log('Fifteen arenas rendered with fighters: distinct, opaque, restored transforms; contact sheet saved.');
 }finally{await browser.close();}

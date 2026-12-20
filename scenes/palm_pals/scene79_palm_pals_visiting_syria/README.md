@@ -23,8 +23,8 @@
 | 2 | `9.0–17.0 s` | Exiting Damascus Airport | All five Palm Pals exit onto the sunlit promenade; Eve Earth rockets ahead with happy `^ ^` eyes (*"I wanna see the hotel!!"*). |
 | 3 | `17.0–24.5 s` | Airport Promenade (Tracking) | Bertie calls frantically (*"Eve Earth, wait!"*) while Crumble, Zelie, and Kringle trail behind; Eve zooms faster (*"No! I'm too excited!"*). |
 | 4 | `24.5–30.0 s` | Airport Promenade (Close-Up) | Bertie squeezes his eyes shut (`> <`) and shouts (*"THERE'S NO HOTELS IN SYRIA!!"*); Eve skids to a stunned stop (`SKID!`). |
-| 5 | `30.0–40.0 s` | Airport Promenade (Two-Shot) | Eve asks (*"Then where are we going?"*); Bertie smiles (*"We're going to stay at family."* → *"At Great-Grandpa and Great-Grandma!"*); Eve grins bashfully (*"Oh... yeah."*). |
-| 6 | `40.0–46.0 s` | Old Damascus Lane | All five Palm Pals head cheerfully down the sunlit Damascus lane toward Great-Grandpa & Great-Grandma's family house (*"To Be Continued..."*). |
+| 5 | `30.0–40.0 s` | Airport Promenade (Two-Shot) | Kringle unloads and returns the cart while Eve asks (*"Then where are we going?"*); Bertie smiles (*"We're going to stay at family."* → *"At Great-Grandpa and Great-Grandma!"*); Eve grins bashfully (*"Oh... yeah."*). |
+| 6 | `40.0–46.0 s` | Old Damascus Lane | Kringle asks everyone to carry a suitcase in each hand except Zelie, the youngest. Four pals carry two cases each as Zelie jumps and cheers *“Yay!”* (*"To Be Continued..."*). |
 
 ## Preview & Build
 
