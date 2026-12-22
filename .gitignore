@@ -13,6 +13,14 @@ brag-output/
 *.avi
 *.gif
 
+# recorded voice-overs and transcripts of the lectures, and sound clips for the opening / outro (kept on this computer only, except the built-in clip)
+scenes/python_lectures/**/*.mp3
+scenes/python_lectures/**/*.wav
+scenes/python_lectures/**/*.m4a
+scenes/python_lectures/**/*.vtt
+assets/audio/*
+!assets/audio/whiteboard_session.mp3
+
 # rendered stills / contact sheets outside out/ (reference art in characters/ and locations/ is kept)
 *.png
 *.jpg
