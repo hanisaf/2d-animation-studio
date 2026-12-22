@@ -1,0 +1,18 @@
+<!-- Generated: edit page.html, then npm run build:balloon -->
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Damascus Balloon Club</title><link rel="stylesheet" href="style.css">
+<body><main>
+<header><a href="../">‹ Arcade</a><strong>Damascus Balloon Club</strong><div><button id="quit" hidden>Exit</button> <button id="pause" hidden>Pause</button></div></header>
+<section><canvas id="field" width="1920" height="1080" tabindex="0" aria-label="Balloon playfield"></canvas>
+<div id="menu">
+<small>AL-AZM PALACE &nbsp; ✦ &nbsp; DAMASCUS</small>
+<h1>Keep it up!</h1>
+<p>Choose a player. Keep the balloon off the floor for 60 seconds.</p>
+<div id="players"></div>
+<button id="camera">Play with camera</button> <button id="manual">Play without camera</button>
+<p id="info" role="status">Wave under the balloon or move with ← → or drag. Camera stays on this device.</p>
+</div>
+</section>
+<footer hidden><button id="left" aria-label="Move left">◀</button><span id="hint"></span><button id="right" aria-label="Move right">▶</button></footer>
+</main><script src="runtime.js"></script></body></html>

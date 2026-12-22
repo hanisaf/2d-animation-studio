@@ -1,0 +1,29 @@
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#205661,#092432 80%);color:#fff5db;font:600 16px system-ui;min-height:100dvh;display:grid;place-items:center;text-align:center}
+main{width:min(96vw,1150px,calc((100dvh - 118px)*1.7778))}
+header,footer{display:flex;justify-content:space-between;align-items:center;height:58px;gap:6px}
+a{color:#ffdf8c;text-decoration:none}
+strong{font: bold clamp(16px,3vw,28px) Georgia}
+section{position:relative;overflow:hidden;border-radius:20px;box-shadow:0 16px 44px #001a2566}
+#field{width:100%;display:block;touch-action:none;outline-offset:-4px}
+#menu{position:absolute;inset:0;background:#0525358c;backdrop-filter:blur(3px);display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:12px;padding:12px}
+h1,p,small,#players{width:100%;margin:0}
+small{color:#ffe098;letter-spacing:3px}
+h1{font:bold clamp(44px,6vw,88px)/1 Georgia;color:#ffdf87;text-shadow:0 5px #913940}
+#players{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin:10px auto}
+button{font:inherit;color:#153745;background:#fff4db;border:none;border-radius:14px;min-height:46px;padding:8px 16px;cursor:pointer}
+#players button{padding:6px;width:12%;min-width:76px}
+button canvas{display:block;width:100%}
+button:active,button[aria-pressed=true],#camera{background:#ffcd57;box-shadow:0 4px #bb543d}
+button:hover{outline:3px solid white}
+footer button{touch-action:none;user-select:none;width:74px}
+[hidden]{display:none!important}
+@media(max-width:900px),(max-height:680px){
+body:has(#menu:not([hidden])) main{width:96vw}
+#menu{position:relative;background:#082933ad}
+section:has(#menu:not([hidden])) #field{position:absolute;height:100%;object-fit:cover}
+#players button{max-width:94px}
+body{font-size:14px}
+}
+@media(max-height:460px){header strong{font-size:14px}footer,header{height:50px}main{width:min(96vw,calc((100dvh - 104px)*1.7778))}}
+@media(max-width:480px),(max-height:460px){header:has(#pause:not([hidden])) strong{display:none}header button{padding:6px 10px}footer button{flex-shrink:0;width:54px}}
