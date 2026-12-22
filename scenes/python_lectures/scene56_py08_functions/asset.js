@@ -6,11 +6,13 @@ asset({
   logline: 'Module 8 of the Python course, at a black chalkboard: calling and defining functions, return and docstrings, default and keyword arguments, local variables, lambda, and passing functions to other functions.',
   files: ['scene.js'],
   docs: 'README.md',
-  cast: [],
+  cast: ['safadi'],
+  professor: true,                                         // Safadi at the UGA lectern in the wide shots, on a clear stage
   locations: ['lecture_hall'],
   uses: ['scene49_py01_analytics_pipeline'],
   source: 'https://github.com/hanisaf/python-programming-skills/blob/main/lectures/08_functions.ipynb',
   pace: { wps: 2.5, gap: .5, panelGap: 1.1, lead: 4.5 },
+  prompter: true,                                          // offer the script over the video in the studio player
   narration: [
     { panel: 1, text: "Welcome to Module 8: functions." },
     { panel: 1, text: "A function is a named, reusable block of code. Write a calculation once, use it many times, and break a large problem into small pieces that are easy to test." },

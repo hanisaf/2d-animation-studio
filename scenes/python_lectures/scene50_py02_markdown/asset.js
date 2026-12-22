@@ -6,11 +6,13 @@ asset({
   logline: 'Module 2 of the Python course, at a black chalkboard: writing headings, emphasis, lists, links, quotes, code, tables and math in Markdown, so an analysis reads as clearly as it runs.',
   files: ['scene.js'],
   docs: 'README.md',
-  cast: [],
+  cast: ['safadi'],
+  professor: true,                                         // Safadi at the UGA lectern in the wide shots, on a clear stage
   locations: ['lecture_hall'],
   uses: ['scene49_py01_analytics_pipeline'],
   source: 'https://github.com/hanisaf/python-programming-skills/blob/main/lectures/02_markdown.ipynb',
   pace: { wps: 2.5, gap: .5, panelGap: 1.1, lead: 4.5 },
+  prompter: true,                                          // offer the script over the video in the studio player
   narration: [
     { panel: 1, text: "Welcome to Module 2: Jupyter notebooks and the Markdown language." },
     { panel: 1, text: "Today you'll learn to format the text in your notebooks: headings, emphasis, lists, links, images, quotes and code." },

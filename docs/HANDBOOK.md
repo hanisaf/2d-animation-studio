@@ -276,9 +276,17 @@ The sidebar lists every asset from `registry.js`:
 **🎬 Scenes**, grouped by category and series (movie scenes numbered)
 - A **shot timeline**: one block per shot, labelled with the shot function's name. Click one to jump to its start; the playing shot is highlighted.
 - **Shot transitions**: choose `Off (Hard cut)`, `Storybook page flip`, `Page curl (Corner)`, `Comic book page`, `Cross-dissolve`, or `Warm fade`, plus **pace** (`Brisk · 0.80 s`, `Storybook · 1.10 s`, `Comic · 1.30 s`, `Relaxed · 1.60 s`), **grid** (`2×1`, `2×2`, `3×2`, `2×3`, `4×2`, `3×3` when Comic book page is active), and turn/reading **dir** (`ltr` / `rtl`). Active choices are preserved in **Copy play link**, MP4 export, and standalone JavaScript export.
-- A scrubber, ⏮ ◀︎ ▶ ▶︎ ⏭, speed (¼× – 2×) and loop. The readout shows time, frame number, the shot and the time inside the shot.
+- A scrubber, ⏮ ◀︎ ▶ ▶︎ ⏭, speed (¼×, ½×, ¾×, ⅘×, 1×, 2×) and loop. The readout shows time, frame number, the shot and the time inside the shot.
 - **Audio preview**: if the scene's `audio` file exists, it plays in sync (the header shows `audio: ♪ …` or `none yet`).
 - **⬇ Export scene MP4** exports the open scene. **Movie composer** lets you add any registered scene, set in/out points, move clips up or down, remove clips, preview the cut, and export only that composition. The composition is saved in this browser. **Load registry order** starts from `REGISTRY.movie` when wanted. Exports include a quality preset, a progress bar with an ETA, and **Cancel**.
+- **Resolution**: 1280×720, 1920×1080 (Full HD, default), 2560×1440 or 3840×2160, for scenes and movies. Frames are drawn at 1920×1080, so the two larger sizes are scaled up. The bitrate presets are for Full HD and scale with the resolution.
+- **Opening and outro sounds**: the **intro** and **outro** menus offer *Sound · The Whiteboard Session* and *Sound · your audio file…*. The first 4 seconds of the file are faded in at the very start, or over the last 4 seconds, of the video. They are in the preview, the MP4 and the JavaScript export with sound. An uploaded file stays available for every scene until you reload the page. The built-in clip is `assets/audio/whiteboard_session.mp3`; other files in `assets/audio/` are ignored by git unless you add an exception in `.gitignore`. Add built-in sounds to `SOUND_LIBRARY` in `studio/voice-over.js`.
+- **● Record voice-over**: plays the scene from the start and captures the microphone chosen under **mic** (default: the system's). The scene itself is silent meanwhile, so the microphone hears only you.
+  - To give yourself more time to read, choose a slower **speed** (for example ⅘× or ¾×) before you record. Only the scene is slowed: the finished video runs at that speed and is longer, your voice keeps its natural pace, and the VTT times match. The speed belongs to the whole recording; delete the recording to choose another. Scenes with their own `audio` file record at 1×, and the JavaScript export with sound needs a 1× recording.
+  - **Pause** (Space) pauses the video and the capture; **Resume** continues both. To redo a part, move the scrubber back (or use ⇧+←) and resume: you record over it.
+  - At the end, the MP4 with your voice and the VTT transcript download by themselves. **■ Stop recording** ends early and keeps the take: **Export scene MP4** includes it, **Record again from here** records over it from the current time, and **Delete recording** removes it.
+  - The recording is kept in memory only, until you close or reload the page (the browser warns you first).
+- **⬇ Export VTT**: the scene's `narration` as a WebVTT transcript, word for word at its cue times. It is the script, not a transcription of the recording.
 - **📷 Snapshot PNG**: the current frame at full 1920×1080.
 
 **🎭 Characters**
@@ -295,9 +303,9 @@ The sidebar lists every asset from `registry.js`:
 
 **📄 Docs:** every asset's `README.md` opens beside the preview (toggle with the 📄 Docs button; the choice is remembered). Links between READMEs open the linked asset. The sidebar's **Project** section opens `README.md`, `SERIES.md`, `ANIMATION_GUIDE.md` and this handbook full-width. Docs need `npm run studio` (http); from `file://` the pane explains how to open them.
 
-**Keys everywhere:** Space = play/pause (or animate on/off). In scenes: ←/→ = one frame, ⇧+←/→ = 1 s, Home/End.
+**Keys everywhere:** Space = play/pause (or animate on/off). In scenes: ←/→ = one frame, ⇧+←/→ = 1 s, Home/End, T = voice-over script on/off (scenes with `prompter: true` and a `narration`).
 
-**URLs:** `/?scene=scene02_fired&t=25.9`, `/?scene=scene01_juggling&play=true` (autoplay in a full-window view without tools), `/?movie=1` (composer), `/?character=princess_pearl`, `/?location=throne_room`, `/?doc=SERIES.md`.
+**URLs:** `/?scene=scene02_fired&t=25.9`, `/?scene=scene01_juggling&play=true` (autoplay in a full-window view without tools; add `&script=bottom` or `&script=top` to show the voice-over script), `/?movie=1` (composer), `/?character=princess_pearl`, `/?location=throne_room`, `/?doc=SERIES.md`.
 
 If a script has an error, it's printed in red at the top of the page (and in the DevTools console).
 

@@ -6,11 +6,13 @@ asset({
   logline: 'Module 5 of the Python course, at a black chalkboard: integers and floats, why 0.1 + 0.2 is not 0.3, converting between types, None, truthiness, and formatting numbers with f-strings.',
   files: ['scene.js'],
   docs: 'README.md',
-  cast: [],
+  cast: ['safadi'],
+  professor: true,                                         // Safadi at the UGA lectern in the wide shots, on a clear stage
   locations: ['lecture_hall'],
   uses: ['scene49_py01_analytics_pipeline'],
   source: 'https://github.com/hanisaf/python-programming-skills/blob/main/lectures/05_types.ipynb',
   pace: { wps: 2.5, gap: .5, panelGap: 1.1, lead: 4.5 },
+  prompter: true,                                          // offer the script over the video in the studio player
   narration: [
     { panel: 1, text: "Welcome to Module 5: built-in types." },
     { panel: 1, text: "Today we'll work with Python's simple types: integers, floats, strings, Booleans and None." },

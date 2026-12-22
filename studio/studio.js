@@ -549,6 +549,7 @@
   }
   async function select(mode, id, keepT = false, { reveal = true } = {}) {
     if (S.exporting) return;
+    if (rec) await stopRecording();                                          // the take stays with its scene
     const ticket = ++selecting, item = document.querySelector(`#side li[data-mode="${mode}"][data-id="${CSS.escape(id)}"]`);
     item?.classList.add('loading');
     try { await need(mode, id); }
@@ -573,6 +574,7 @@
     if (mobileDocsBtn) mobileDocsBtn.hidden = mode === 'movie' || mode === 'doc';
     if (mode === 'doc') { showDoc(id, (PROJECT_DOCS.find(d => d[0] === id) || [])[1] || id, true); history.replaceState(null, '', `?doc=${id}`); return; }
     syncStageCanvas();
+    if (mode === 'scene' && q.get('scene') === id) for (const k of ['openingSound', 'outroSound']) if (SOUND_LIBRARY[q.get(k)] && SCENES[id][k] === undefined) SCENES[id][k] = q.get(k);
     if (mode === 'scene') { applyIntroOverride(SCENES[id]); applyTransitionOverride(SCENES[id]); applyFxOverrides(SCENES[id]); useScene(id); scenePanel(SCENES[id]); }
     else if (mode !== 'movie') { useScene(null); }
     if (mode === 'comic') {
@@ -596,9 +598,10 @@
     if (mode === 'character') { const e = CHARACTERS[id]; S.char.pose = Object.keys(e.poses || {})[0] || null; charPanel(e); play(); }
     if (mode === 'location') { const l = LOCATIONS[id]; S.loc.cam = { ...(Object.values(l.cameras || {})[0] || { x: 0, y: 150, z: 0, f: 1000, hy: 540 }) }; locPanel(l); play(); }
     const m = META(mode, id); showDoc(m.docs, m.title, S.docsOpen);
-    history.replaceState(null, '', `?${mode}=${id}${S.playMode && mode === 'scene' ? '&play=true' : ''}`);
+    history.replaceState(null, '', mode === 'scene' ? sceneUrl(id) : `?${mode}=${id}`);
     S.dirty = true;
   }
+  function sceneUrl(id) { return `?scene=${id}${S.playMode ? '&play=true' : ''}${S.playMode && S.prompter !== 'off' ? '&script=' + S.prompter : ''}`; }
 
   // ---------- docs pane: each asset's README (and the project docs), rendered from Markdown ----------
   S.docsOpen = (() => {
@@ -746,6 +749,7 @@
     if (S.mode === 'location') return `loc:${S.id}:${Math.floor(S.t * PREVIEW_FPS)}`;
     return null;
   }
+  const advance = (sc, t, dv) => sceneTime(sc, videoTime(sc, t) + dv);         // 1× plays a slowly recorded voice-over at its natural speed
   let last = performance.now(), paintedFrame = null;
   function loop(now) {
     const dt = Math.min(.1, (now - last) / 1000); last = now;
@@ -753,9 +757,10 @@
       if (S.playing) {
         if (S.mode === 'scene') {
           const d = SCENES[S.id].duration;
+          // While recording, the microphone's sample clock sets the time (recTime). Otherwise:
           // Follow the media clock once sound starts; repeated audio seeks cause audible gaps on slow frames.
-          S.t = audio && audioOk && !audio.paused ? audio.currentTime : S.t + dt * S.speed;
-          if (S.t >= d) {
+          if (!rec) S.t = audio && audioOk && !audio.paused ? sceneTime(SCENES[S.id], audio.currentTime) : advance(SCENES[S.id], S.t, dt * S.speed);
+          if (!rec && S.t >= d) {
             if (S.loop) { S.t = 0; startAudio(0); }
             else {
               S.t = d - 1e-3; pause();
@@ -765,7 +770,7 @@
         } else if (S.mode === 'movie') {
           const at = movieAt(S.t);
           S.t = at && S.movieActive === at.index && audio && audioOk && !audio.paused
-            ? at.offset + audio.currentTime - at.clip.start : S.t + dt * S.speed;
+            ? at.offset + sceneTime(SCENES[at.clip.id], audio.currentTime) - at.clip.start : at ? S.t + advance(SCENES[at.clip.id], at.local, dt * S.speed) - at.local : S.t;
           const d = movieDuration();
           if (S.t >= d) { if (S.loop && d) { S.t = 0; S.movieActive = -1; } else { S.t = d; pause(); } }
         } else S.t += dt;
@@ -777,8 +782,11 @@
   }
 
   // ---------- playback + audio ----------
+  let rec = null;                                                             // { recorder, sc } while a voice-over is being recorded
   let audio = null, audioOk = false, audioURL = null, audioGeneration = 0, audioLabel = '';
+  let audioScene = null;                                                       // the scene `audio` belongs to
   function setupAudio(sc) {
+    audioScene = sc;
     const generation = ++audioGeneration;
     if (audio) { audio.pause(); audio = null; } audioOk = false;
     if (audioURL) { URL.revokeObjectURL(audioURL); audioURL = null; }
@@ -789,6 +797,16 @@
       audio.oncanplay = () => { if (audioOk) return; audioOk = true; if (tag) tag.textContent = label; if (S.playing) startAudio(S.mode === 'movie' ? movieAt(S.t)?.local ?? 0 : S.t); };
       audio.onerror = () => { audioOk = false; if (tag) tag.textContent = `Could not play ${label}`; };
     };
+    if (sceneHasExtras(sc)) {                                                // opening / outro sound, recorded voice
+      if (tag) tag.textContent = 'mixing soundtrack…';
+      const warnings = [], parts = [sc.openingSound && 'opening sound', sc.voiceTake && 'your voice-over', sc.outroSound && 'outro sound'].filter(Boolean).join(' + ');
+      sceneSoundtrack(sc, undefined, warnings).then(buffer => {
+        if (generation !== audioGeneration) return;
+        audioURL = URL.createObjectURL(sceneWavBlob(buffer));
+        attach(audioURL, '♪ ' + parts + (warnings.length ? ' · ⚠ ' + warnings.join(' · ') : ''));
+      }).catch(e => { if (tag && generation === audioGeneration) tag.textContent = `soundtrack error: ${e.message}`; console.error(e); });
+      return;
+    }
     if (typeof sceneHasSynthesizedAudio === 'function' ? sceneHasSynthesizedAudio(sc) : (sc.music || sc.dialogue?.length || sc.introMusic)) {
       if (tag) tag.textContent = 'synthesizing soundtrack…';
       synthesizeSceneAudio(sc).then(buffer => {
@@ -805,8 +823,8 @@
     attach(sc.audio, '♪ ' + sc.audio);
   }
   function startAudio(t) {
-    if (!audio || !audioOk) return;
-    audio.currentTime = t; audio.playbackRate = S.speed;
+    if (!audio || !audioOk || rec) return;                                    // silent while recording, so the microphone hears only the voice
+    audio.currentTime = videoTime(audioScene, t); audio.playbackRate = S.speed;
     audio.play().then(() => {
       $('#sound-unlock').hidden = true;
       const button = $('#audio-action'); if (button) button.hidden = true;
@@ -822,26 +840,141 @@
   }
   $('#sound-unlock').onclick = () => S.playing ? startAudio(S.t) : toggle();
   function syncAudio() { if (audio && audioOk) audio.playbackRate = S.speed; }
-  function play() { S.playing = true; if (S.mode === 'scene') startAudio(S.t); else if (S.mode === 'movie') { const at = movieAt(S.t); if (at) { if (S.movieActive !== at.index) { S.movieActive = at.index; setupAudio(SCENES[at.clip.id]); } startAudio(at.local); } } playBtn(); }
-  function pause() { S.playing = false; audio?.pause(); playBtn(); }
+  function play() { if (rec) { resumeRecording(); return; } S.playing = true; if (S.mode === 'scene') startAudio(S.t); else if (S.mode === 'movie') { const at = movieAt(S.t); if (at) { if (S.movieActive !== at.index) { S.movieActive = at.index; setupAudio(SCENES[at.clip.id]); } startAudio(at.local); } } playBtn(); }
+  function pause() { S.playing = false; audio?.pause(); rec?.recorder.pause(); playBtn(); }
   function toggle() { if (S.playing) pause(); else { if (S.mode === 'scene' && S.t >= SCENES[S.id].duration - .01) S.t = 0; if (S.mode === 'movie' && S.t >= movieDuration() - .01) S.t = 0; play(); } }
   function seek(t) {
     const d = S.mode === 'scene' ? SCENES[S.id].duration - 1e-3 : S.mode === 'movie' ? movieDuration() : Infinity;
-    S.t = clamp(t, 0, d); S.dirty = true;
+    S.t = clamp(t, 0, d); S.dirty = true; rec?.recorder.seek(videoTime(rec.sc, S.t));
     if (S.mode === 'movie') { audio?.pause(); S.movieActive = -1; }
-    else if (audio && audioOk && S.playing) audio.currentTime = S.t;
+    else if (audio && audioOk && S.playing) audio.currentTime = videoTime(audioScene, S.t);
   }
   function step(frames) { pause(); const fps = S.mode === 'scene' ? SCENES[S.id].fps : 24; seek(Math.round(S.t * fps + frames) / fps); }
-  function playBtn() { const b = $('#play'); if (b) b.textContent = S.playing ? '❚❚ Pause' : '▶ Play'; const a = $('#anim'); if (a) a.checked = S.playing; }
+  function playBtn() { const b = $('#play'); if (b) b.textContent = S.playing ? '❚❚ Pause' : rec ? '● Resume' : '▶ Play'; recInfo(); const a = $('#anim'); if (a) a.checked = S.playing; }
+
+  // ---------- voice-over recording (studio/voice-over.js) ----------
+  // Record plays the scene and captures the microphone; Pause pauses both. Scrubbing back and resuming records over that
+  // part. The playback speed chosen beforehand slows the scene, not the voice: the finished video runs at that speed, and
+  // the voice keeps its natural pace. A take has one speed. At the end of the scene the MP4 (with the voice) and the VTT transcript are exported.
+  let recBusy = false, micId = (() => { try { return localStorage.getItem('studio.mic') || ''; } catch { return ''; } })();
+  const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const REC_LOCKED = '#speed,#loopck,#scene-intro,#scene-outro,#bumper-tune,#bumper-title,#bumper-subtitle,[id^=scene-transition],#exp-scene,#exp-js-silent,#exp-js-sound,#exp-movie,#exp-vtt,#rec-del';
+  const speedName = v => ({ .25: '¼×', .5: '½×', .75: '¾×', .8: '⅘×' })[v] ?? `${v}×`;
+  function recInfo() {
+    const btn = $('#rec'); if (!btn || S.mode !== 'scene') return;
+    const take = SCENES[S.id]?.voiceTake;
+    btn.textContent = rec ? '■ Stop recording' : take ? '● Record again from here' : `● Record voice-over${S.speed === 1 ? '' : ' at ' + speedName(S.speed)}`; btn.classList.toggle('on', !!rec);
+    btn.title = rec ? 'Stop and keep what you recorded' : take ? 'Record over your voice-over from the current time' : 'Play the scene from the start and record your microphone';
+    $('#rec-del').hidden = !take || !!rec; $('#mic-level').hidden = !rec; $('#mic').disabled = !!rec && S.playing;
+    const at = take && take.rate !== 1 ? ` · scene at ${speedName(take.rate)}` : '';
+    $('#rec-info').textContent = rec ? `${S.playing ? '● REC' : '❚❚ paused'} ${mmss(videoTime(rec.sc, S.t))} / ${mmss(videoDuration(rec.sc))}${at}` : take ? `voice-over up to ${mmss(take.end)}${at}${take.saved ? '' : ' · not exported yet'}` : '';
+  }
+  async function fillMics() {
+    const sel = $('#mic'); if (!sel) return;
+    const mics = await listMicrophones().catch(() => []), named = mics.filter(m => m.label);
+    if (named.length && micId && !named.some(m => m.id === micId)) micId = '';
+    sel.innerHTML = `<option value="">System default</option>${named.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('')}${named.length ? '' : '<option value="ask">Show my microphones…</option>'}`;
+    sel.value = micId;
+    if (sel.selectedIndex < 0) sel.value = '';
+  }
+  navigator.mediaDevices?.addEventListener?.('devicechange', fillMics);
+  async function chooseMic(e) {
+    if (e.target.value === 'ask') {                                          // names are only available once the microphone is allowed
+      e.target.value = micId;
+      try { (await openMicrophone('')).stream.getTracks().forEach(t => t.stop()); } catch (err) { status('⚠ ' + err.message, 'warn'); }
+      return fillMics();
+    }
+    micId = e.target.value; try { localStorage.setItem('studio.mic', micId); } catch {}
+    e.target.blur();
+  }
+  function micLevel(peak) {
+    const bar = $('#mic-level i'); if (!bar || !rec) return;
+    bar.style.width = Math.round(100 * clamp(1 + Math.log10(Math.max(peak, 1e-4)) / 2.5)) + '%';
+    if (peak > 1e-5) { if (rec.silent > 400) status(''); rec.silent = 0; }
+    else if (++rec.silent === 400) status('⚠ No sound from this microphone. Is it muted?', 'warn');      // about 17 s of pure digital silence
+  }
+  async function startRecording() {
+    if (rec || recBusy || S.exporting || S.mode !== 'scene') return;
+    const sc = SCENES[S.id]; pause(); recBusy = true; status('Waiting for the microphone…');
+    const fixed = Boolean(sc.audio) && S.speed !== 1;                          // a recorded soundtrack cannot follow another speed
+    const fresh = !sc.voiceTake, rate = fresh ? (fixed ? 1 : S.speed) : sc.voiceTake.rate, note = fixed && fresh ? 'This scene has its own soundtrack, so it records at 1×'
+      : !fresh && S.speed !== 1 && S.speed !== rate ? `This recording continues at ${speedName(rate)}. Delete it to record at another speed` : '';
+    const take = fresh ? { pcm: new Float32Array(Math.ceil(videoDuration({ ...sc, voiceTake: { rate } }) * VOICE_SR)), rate, introOffset: sc.introOffset || 0, end: 0, saved: true } : fitVoiceTake(sc);
+    const recorder = new VoiceRecorder({ take, onLevel: micLevel, onEnd: () => stopRecording(true),
+      onTime: () => { S.t = Math.min(sceneTime(sc, recorder.time), sc.duration - 1e-3); if (!S.playing) S.dirty = true; },
+      onLost: () => { pause(); fillMics(); status('⚠ The microphone was disconnected. Choose another one, then press Resume', 'warn'); } });
+    try {
+      const { fellBack } = await recorder.open(micId);
+      if (S.mode !== 'scene' || S.id !== sc.id || S.exporting) { recorder.release(); return; }
+      sc.voiceTake = take; rec = { recorder, sc, silent: 0 };
+      S.speed = rate; $('#speed').value = String(rate).replace(/^0/, '');
+      document.querySelectorAll(REC_LOCKED).forEach(el => el.disabled = true);
+      seek(fresh || S.t >= sc.duration - .05 ? 0 : S.t);
+      status(fellBack ? '⚠ The chosen microphone is not connected: recording from the system default' : note, 'warn');
+      fillMics(); play();
+    } catch (e) { recorder.release(); status('⚠ ' + e.message, 'warn'); }
+    finally { recBusy = false; }
+  }
+  async function resumeRecording() {
+    const r = rec; if (r.opening || S.playing) return;
+    if (!r.recorder.live || r.recorder.deviceId !== micId) {
+      r.opening = true;
+      try { await r.recorder.open(micId); status(''); } catch (e) { status('⚠ ' + e.message, 'warn'); return; } finally { r.opening = false; }
+      if (rec !== r) { r.recorder.release(); return; }
+    }
+    S.playing = true; r.recorder.start(); playBtn();
+  }
+  async function stopRecording(finished = false) {
+    if (!rec) return;
+    const { sc, recorder } = rec; pause();
+    await new Promise(done => setTimeout(done, 60));                         // the last samples are still on their way
+    if (!rec || rec.recorder !== recorder) return;
+    rec = null; recorder.release(); S.speed = 1;                             // 1× now previews the finished video
+    if (!sc.voiceTake.end) sc.voiceTake = null;
+    if (S.mode !== 'scene' || S.id !== sc.id) return;
+    scenePanel(sc); S.dirty = true;
+    if (!sc.voiceTake) return;
+    if (!finished) { status('Recording kept. Export scene MP4 includes it; to redo a part, move to it and record again', 'ok'); return; }
+    if (await runExport([sc.id], `${sc.id}.mp4`)) { saveVTT(sc); recInfo(); }
+  }
+  function saveVTT(sc) { const vtt = sceneVTT(sc); if (vtt) downloadBlob(vtt, `${sc.id}.vtt`); }
+  addEventListener('beforeunload', e => { if (rec || Object.values(SCENES).some(sc => sc.voiceTake && !sc.voiceTake.saved)) e.preventDefault(); });
+
+  // ---------- opening and outro sounds: options of the intro and outro menus ----------
+  const soundOptsHtml = cur => Object.entries(SOUND_LIBRARY).map(([id, s]) => `<option value="sound:${id}"${cur === id ? ' selected' : ''}>Sound · ${esc(s.label)}</option>`).join('') + '<option value="sound:upload">Sound · your audio file…</option>';
+  // 'sound:<id>' → id; 'sound:upload' asks for a file (null if the user cancels)
+  async function pickSound(value) {
+    const id = value.slice(6); if (id !== 'upload') return id;
+    const file = await new Promise(done => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'audio/*'; i.id = 'sound-file'; i.hidden = true; document.body.appendChild(i);
+      i.onchange = () => { done(i.files[0] || null); i.remove(); }; i.oncancel = () => { done(null); i.remove(); }; i.click(); });
+    return file ? addSoundFile(file) : null;
+  }
+  // Apply a choice of either menu to the scene, then redraw the panel. set(id) stores it.
+  async function chooseSound(sc, value, set) {
+    let id = null, err = null;
+    try { id = await pickSound(value); } catch (e) { err = e; }
+    if (id) set(id);
+    if (S.mode !== 'scene' || S.id !== sc.id || rec || S.exporting) return;
+    scenePanel(sc); S.dirty = true; if (err) status('⚠ ' + err.message, 'warn');
+  }
 
   // ---------- panels ----------
   function refsHtml(list) { return list?.length ? `<div class="refs">${list.map(src => `<img src="${src}" alt="reference" title="reference: ${src}">`).join('')}</div>` : ''; }
   function bindRefs() { document.querySelectorAll('.refs img').forEach(img => img.onclick = () => { $('#lightbox img').src = img.src; $('#lightbox').classList.add('on'); }); }
   $('#lightbox').onclick = () => $('#lightbox').classList.remove('on');
+  const VIDEO_QUALITY = [[16e6, 'High · 16 Mbps'], [8e6, 'Standard · 8 Mbps'], [4e6, 'Small · 4 Mbps']];
+  const VIDEO_SIZES = [[720, 'HD · 1280×720'], [1080, 'Full HD · 1920×1080'], [1440, 'QHD · 2560×1440'], [2160, '4K · 3840×2160']];
+  S.quality = 8e6; S.height = 1080;
+  function videoOptsHtml() {
+    const opts = (list, cur) => list.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('');
+    return `<select id="resolution" title="Video resolution. Frames are drawn at 1920×1080: larger sizes are scaled up">${opts(VIDEO_SIZES, S.height)}</select>
+      <select id="quality" title="Video bitrate at Full HD (other resolutions scale it)">${opts(VIDEO_QUALITY, S.quality)}</select>`;
+  }
+  addEventListener('change', e => { if (e.target.id === 'resolution') S.height = +e.target.value; if (e.target.id === 'quality') S.quality = +e.target.value; });
   const exportRow = (sceneButtons, gif = false) => `
     <div class="row">
       ${sceneButtons ? `<button id="exp-scene" class="accent">⬇ Export scene MP4</button><button id="exp-js-silent">Export JavaScript (without sound)</button><button id="exp-js-sound">Export JavaScript (with sound)</button><button id="share-scene">Copy play link</button><button id="exp-movie">🎞 Movie composer</button>
-      <select id="quality" title="video bitrate"><option value="16000000">High · 16 Mbps</option><option value="8000000" selected>Standard · 8 Mbps</option><option value="4000000">Small · 4 Mbps</option></select>` : ''}
+      ${videoOptsHtml()}` : ''}
       <button id="snap">📷 Snapshot PNG</button>
       ${gif ? `<button id="exp-svg" title="Export the current pose or all model-sheet poses as editable SVG on a transparent background (without backdrop)">⬇ Export SVG</button><button id="exp-gif" title="Export the current character view as a looping animation at the selected resolution at 20 fps">⬇ Export GIF</button>
       <label class="ck">GIF resolution <select id="gif-resolution"><option value="960" selected>960×540 · Standard</option><option value="1920">1920×1080 · Full HD</option></select></label>
@@ -854,13 +987,13 @@
 
   function scenePanel(sc) {
     const fps = sc.fps, N = Math.ceil(sc.duration * fps - 1e-6), inMovie = REGISTRY.movie.includes(sc.id);
-    const introVal = !sc.introConfig ? 'off'
+    const introVal = sc.openingSound ? 'sound' : !sc.introConfig ? 'off'
       : (sc.introConfig.style === 'storybook'
         ? (sc.introConfig.showTitle ? 'storybook-title' : 'storybook')
         : (sc.introConfig.showTitle ? 'title' : 'crest'));
     const introTunes = typeof STUDIO_INTRO_TUNES !== 'undefined' ? STUDIO_INTRO_TUNES : [{ id: 'oriental', label: 'Oriental (Hijaz)' }];
     const activeTune = sc.introConfig?.tune || 'oriental';
-    const introTuneHtml = (sc.isIntroScene || introVal !== 'off')
+    const introTuneHtml = (sc.isIntroScene || (introVal !== 'off' && introVal !== 'sound'))
       ? `<label class="ck" title="Choose the musical tune for the studio intro">tune <select id="bumper-tune">${introTunes.map(tn => `<option value="${esc(tn.id)}"${activeTune === tn.id ? ' selected' : ''}>${esc(tn.label)}</option>`).join('')}</select></label>`
       : '';
     const showIntroTextInputs = sc.isIntroScene || Boolean(sc.introConfig?.showTitle);
@@ -870,7 +1003,7 @@
       : '';
     const introToggleHtml = sc.isIntroScene
       ? `${introTuneHtml}${introTextInputsHtml}`
-      : `<label class="ck" title="Prepend the Safadi Animation Studio intro to this scene">intro <select id="scene-intro"><option value="off"${introVal === 'off' ? ' selected' : ''}>Off</option><option value="crest"${introVal === 'crest' ? ' selected' : ''}>Classic crest</option><option value="title"${introVal === 'title' ? ' selected' : ''}>Classic + title</option><option value="storybook"${introVal === 'storybook' ? ' selected' : ''}>Storybook</option><option value="storybook-title"${introVal === 'storybook-title' ? ' selected' : ''}>Storybook + title</option></select></label>${introTuneHtml}${introTextInputsHtml}`;
+      : `<label class="ck" title="Prepend the Safadi Animation Studio intro to this scene">intro <select id="scene-intro"><option value="off"${introVal === 'off' ? ' selected' : ''}>Off</option>${soundOptsHtml(sc.openingSound)}<option value="crest"${introVal === 'crest' ? ' selected' : ''}>Classic crest</option><option value="title"${introVal === 'title' ? ' selected' : ''}>Classic + title</option><option value="storybook"${introVal === 'storybook' ? ' selected' : ''}>Storybook</option><option value="storybook-title"${introVal === 'storybook-title' ? ' selected' : ''}>Storybook + title</option></select></label>${introTuneHtml}${introTextInputsHtml}`;
     const transOpts = typeof SHOT_TRANSITIONS !== 'undefined' ? SHOT_TRANSITIONS : [{ id: 'cut', label: 'Off (Hard cut)' }];
     const activeTrans = sc.transitionConfig?.type || 'cut';
     const activeTransDur = sc.transitionConfig?.dur ?? 1.10;
@@ -901,26 +1034,42 @@
         <input type="range" id="scrub" min="0" max="${sc.duration}" step="${1 / fps}" value="0"></div>
       <div class="row">
         <button id="start" title="Home" aria-label="Jump to start"><span aria-hidden="true">⏮</span></button><button id="prev" title="←" aria-label="Previous frame"><span aria-hidden="true">◀︎</span></button><button id="play" class="primary">▶ Play</button><button id="audio-action" hidden>🔊 Enable sound</button><button id="next" title="→" aria-label="Next frame"><span aria-hidden="true">▶︎</span></button><button id="end" title="End" aria-label="Jump to end"><span aria-hidden="true">⏭</span></button>
-        <select id="speed" title="playback speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+        <select id="speed" title="playback speed"><option value=".25">¼×</option><option value=".5">½×</option><option value=".75">¾×</option><option value=".8">⅘×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
         <label class="ck"><input type="checkbox" id="loopck"> loop</label>
+        ${hasPrompter(sc) ? `<label class="ck" title="Show the voice-over script over the video, to read while you record (T). It is never in an export.">script <select id="script-pos"><option value="off">Off</option><option value="top">Top of video</option><option value="bottom">Bottom of video</option></select></label>` : ''}
         ${introToggleHtml}
+        <label class="ck" title="Fade a sound in over the last ${SOUND_CLIP.len} seconds of the video">outro <select id="scene-outro"><option value="off">Off</option>${soundOptsHtml(sc.outroSound)}</select></label>
         ${transToggleHtml}
         ${fxTogglesHtml()}
         <span class="spacer"></span><span id="tt" class="mono"></span>
       </div>
+      <div class="row"><button id="rec" class="rec">● Record voice-over</button>
+        <label class="ck" title="Microphone">mic <select id="mic"><option value="">System default</option></select></label>
+        <span id="mic-level" title="Microphone level" hidden><i></i></span><span id="rec-info" class="mono"></span>
+        <button id="rec-del" hidden>Delete recording</button>
+        ${sc.narration?.length ? '<button id="exp-vtt" title="The narration script as a WebVTT transcript, at its cue times">⬇ Export VTT</button>' : ''}</div>
       ${exportRow(true)}`;
+    $('#rec').onclick = e => { e.target.blur(); rec ? stopRecording() : startRecording(); };
+    $('#rec-del').onclick = () => { if (confirm('Delete this voice-over recording? This cannot be undone.')) { pause(); sc.voiceTake = null; scenePanel(sc); } };
+    $('#mic').onchange = chooseMic; fillMics();
+    if ($('#exp-vtt')) $('#exp-vtt').onclick = () => { saveVTT(sc); status(`Saved ${sc.id}.vtt`, 'ok'); };
+    $('#scene-outro').onchange = e => { pause(); const v = e.target.value; if (v === 'off') { sc.outroSound = null; scenePanel(sc); } else chooseSound(sc, v, id => { sc.outroSound = id; }); };
     $('#scrub').oninput = e => { pause(); seek(+e.target.value); };
     document.querySelectorAll('.seg').forEach(s => s.onclick = () => { seek(+s.dataset.t); });
     $('#start').onclick = () => { pause(); seek(0); }; $('#end').onclick = () => { pause(); seek(sc.duration); };
     $('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1); $('#play').onclick = toggle;
-    $('#speed').value = S.speed; $('#speed').onchange = e => { S.speed = +e.target.value; syncAudio(); };
+    $('#speed').value = String(S.speed).replace(/^0/, ''); $('#speed').onchange = e => { S.speed = +e.target.value; syncAudio(); recInfo(); e.target.blur(); };
     $('#loopck').checked = S.loop; $('#loopck').onchange = e => { S.loop = e.target.checked; };
+    const scriptSel = $('#script-pos');
+    if (scriptSel) { scriptSel.value = S.prompter; scriptSel.onchange = e => { setPrompter(e.target.value); e.target.blur(); }; }   // blur: Space plays again
     const introSel = $('#scene-intro');
     if (introSel && typeof applySceneIntro === 'function') {
       introSel.onchange = e => {
         pause();
         introQuery = undefined;
         const v = e.target.value;
+        if (v.startsWith('sound:')) { chooseSound(sc, v, id => { applySceneIntro(sc, false); sc.openingSound = id; S.t = 0; refreshSubs(); }); return; }
+        sc.openingSound = null;
         if (v === 'off') {
           applySceneIntro(sc, false);
         } else {
@@ -1082,6 +1231,8 @@
           params.transition = 'cut';
         }
       }
+      if (hasPrompter(sc) && S.prompter !== 'off') params.script = S.prompter;
+      for (const k of ['openingSound', 'outroSound']) if (sc[k] && !SOUND_LIBRARY[sc[k]].uploaded) params[k] = sc[k];
       url.search = new URLSearchParams(params).toString();
       try { await navigator.clipboard.writeText(url.href); status('Play link copied', 'ok'); }
       catch { const input = document.createElement('input'); input.value = url.href; document.body.appendChild(input); input.select(); document.execCommand('copy'); input.remove(); status('Play link copied', 'ok'); }
@@ -1099,7 +1250,7 @@
       <div class="row"><select id="add-scene" aria-label="Scene to add">${REGISTRY.scenes.filter(id => ASSETS.scene[id]).map(id => `<option value="${esc(id)}">${esc(META('scene', id).title)}</option>`).join('')}</select><button id="add-clip" class="accent">Add scene</button><button id="load-movie">Load registry order</button><button id="clear-movie" ${movieClips.length ? '' : 'disabled'}>Clear</button><span class="spacer"></span><span class="muted mono">${movieClips.length} clips · ${fmt(duration)} s</span></div>
       <ol class="movie-clips">${movieClips.map((c, i) => `<li data-clip="${i}"><button class="clip-preview" title="Preview from this clip">▶</button><span class="clip-title">${esc(META('scene', c.id).title)}<small>${esc(c.id)}</small></span><label>In <input class="clip-in" type="number" min="0" max="${SCENES[c.id].duration}" step="0.01" value="${fmt(c.start)}" aria-label="Clip ${i + 1} in point"></label><label>Out <input class="clip-out" type="number" min="0" max="${SCENES[c.id].duration}" step="0.01" value="${fmt(c.end)}" aria-label="Clip ${i + 1} out point"></label><span class="muted mono clip-length">${fmt(c.end - c.start)} s</span><button class="clip-up" title="Move up" ${i ? '' : 'disabled'}>↑</button><button class="clip-down" title="Move down" ${i < movieClips.length - 1 ? '' : 'disabled'}>↓</button><button class="clip-remove" title="Remove clip">✕</button></li>`).join('') || '<li class="muted">Add a scene to start your movie.</li>'}</ol>
       <div class="row"><button id="start" title="Start">⏮</button><button id="play" class="primary" ${movieClips.length ? '' : 'disabled'}>▶ Play</button><button id="audio-action" hidden>🔊 Enable sound</button><label class="ck"><input type="checkbox" id="loopck"> loop</label>${fxTogglesHtml()}<input id="scrub" type="range" min="0" max="${duration}" step="0.01" value="${Math.min(S.t, duration)}" ${movieClips.length ? '' : 'disabled'}><span id="tt" class="mono"></span></div>
-      <div class="row"><button id="exp-movie" class="accent" ${movieClips.length ? '' : 'disabled'}>⬇ Export movie MP4</button><select id="quality" title="video bitrate"><option value="16000000">High · 16 Mbps</option><option value="8000000" selected>Standard · 8 Mbps</option><option value="4000000">Small · 4 Mbps</option></select><div class="progress" id="progress" hidden><div class="track"><div class="bar"></div></div><button id="cancel">Cancel</button></div><span id="status"></span></div>`;
+      <div class="row"><button id="exp-movie" class="accent" ${movieClips.length ? '' : 'disabled'}>⬇ Export movie MP4</button>${videoOptsHtml()}<div class="progress" id="progress" hidden><div class="track"><div class="bar"></div></div><button id="cancel">Cancel</button></div><span id="status"></span></div>`;
     $('#add-clip').onclick = async () => { const id = $('#add-scene').value; status('Loading…'); await requireScene(id); refreshSubs(); movieClips.push({ id, start: 0, end: SCENES[id].duration }); movieChanged(); };
     $('#load-movie').onclick = async () => { status('Loading every movie scene…'); await Promise.all(REGISTRY.movie.map(requireScene)); refreshSubs(); movieClips.splice(0, movieClips.length, ...REGISTRY.movie.filter(id => SCENES[id]).map(id => ({ id, start: 0, end: SCENES[id].duration }))); movieChanged(); };
     $('#clear-movie').onclick = () => { movieClips.length = 0; movieChanged(); };
@@ -1423,8 +1574,50 @@
     bindLinks();
   }
 
+  // ---------- prompter: the voice-over script over the video, for recording the voice while you watch ----------
+  // Scenes opt in with `prompter: true` in asset.js; the lines come from scene({ narration: [{ text, at, dur, panel }] }).
+  // It is HTML above the canvas, so snapshots and exports never contain it.
+  const PROMPTER_POS = ['off', 'bottom', 'top'];
+  S.prompter = (() => {
+    const asked = q.get('script');
+    if (PROMPTER_POS.includes(asked)) return asked;
+    if (S.playMode) return 'off';                                      // a shared play link shows the script only if it says so
+    try { const saved = localStorage.getItem('studio.prompter'); if (PROMPTER_POS.includes(saved)) return saved; } catch {}
+    return 'off';
+  })();
+  let prompterLast = S.prompter === 'off' ? 'top' : S.prompter, prompterKey = null;
+  const hasPrompter = sc => Boolean(sc?.narration?.length && META('scene', sc.id)?.prompter);
+  function setPrompter(pos) {
+    S.prompter = pos; if (pos !== 'off') prompterLast = pos;
+    if (!S.playMode) try { localStorage.setItem('studio.prompter', pos); } catch {}
+    const sel = $('#script-pos'); if (sel) sel.value = pos;
+    if (S.playMode) history.replaceState(null, '', sceneUrl(S.id));
+    drawPrompter();
+  }
+  function drawPrompter() {
+    const el = $('#prompter'), sc = S.mode === 'scene' ? SCENES[S.id] : null;
+    const t = S.t - (sc?.introOffset || 0), lines = hasPrompter(sc) ? sc.narration : [];
+    const i = S.prompter === 'off' ? -1 : lines.findIndex(l => t < l.at + l.dur);      // the line being read, or the next one up
+    el.hidden = i < 0;
+    if (i < 0) return;
+    el.dataset.pos = S.prompter;
+    const l = lines[i], key = `${sc.id}:${i}`, plain = s => s.replace(/[*_`]/g, '');
+    if (key !== prompterKey || !el.firstChild) {
+      prompterKey = key;
+      const at = `${Math.floor(l.at / 60)}:${(l.at % 60).toFixed(1).padStart(4, '0')}`;
+      el.innerHTML = `<div class="box"><div class="cue"><span>Panel ${l.panel} · line ${i + 1} of ${lines.length} · cue ${at}</span><b></b></div>
+        <div class="line">${plain(l.text).trim().split(/\s+/).map(w => `<span>${esc(w)}</span>`).join(' ')}</div>
+        <div class="next">${lines[i + 1] ? 'Next: ' + esc(plain(lines[i + 1].text)) : 'Last line'}</div></div>`;
+    }
+    const lead = l.at - t, off = sc.introOffset || 0;
+    const wait = lead > 0 ? (videoTime(sc, off + l.at) - videoTime(sc, S.t)) / (rec ? 1 : S.speed) : 0, words = el.querySelectorAll('.line span'), said = lead > 0 ? 0 : Math.floor((t - l.at) / l.dur * words.length) + 1;
+    el.querySelector('.cue b').textContent = lead > 0 ? `starts in ${wait.toFixed(1)} s` : '● read';
+    words.forEach((w, n) => w.classList.toggle('said', n < said));
+  }
+
   // ---------- HUD ----------
   function hud() {
+    drawPrompter(); if (rec) recInfo();
     if (S.mode === 'movie') {
       const at = movieAt(S.t), tt = $('#tt'), sb = $('#scrub');
       if (tt) tt.textContent = `${fmt(S.t)} / ${fmt(movieDuration())} s${at ? ' · ' + META('scene', at.clip.id).title : ''}`;
@@ -1493,15 +1686,18 @@
     }
   }
   async function runExport(ids, name) {
-    if (S.exporting) return;
+    if (S.exporting || rec) return false;
+    let saved = false;
     pause(); S.exporting = true; ctrl = new AbortController();
     const prog = $('#progress'), bar = prog.querySelector('.bar');
     prog.hidden = false; bar.style.width = '0%'; document.querySelectorAll('#exp-scene,#exp-movie,#exp-js-silent,#exp-js-sound,#snap').forEach(b => b.disabled = true);
     $('#cancel').onclick = () => ctrl.abort();
     try {
-      const blob = await exportVideo({ scenes: ids, bitrate: +$('#quality').value, signal: ctrl.signal, onProgress: (p, msg) => { bar.style.width = (p * 100).toFixed(1) + '%'; status(msg); } });
+      const blob = await exportVideo({ scenes: ids, bitrate: S.quality, height: S.height, signal: ctrl.signal, onProgress: (p, msg) => { bar.style.width = (p * 100).toFixed(1) + '%'; status(msg); } });
       downloadBlob(blob, name);
-      status(`Saved ${name}: ${blob.frames} frames, ${(blob.size / 1e6).toFixed(1)} MB, encoded in ${blob.seconds.toFixed(1)} s` + (blob.warnings.length ? ` · ⚠ ${blob.warnings.join(' · ')}` : ''), blob.warnings.length ? 'warn' : 'ok');
+      for (const clip of ids) { const take = SCENES[clip.id ?? clip].voiceTake; if (take) take.saved = true; }
+      saved = true;
+      status(`Saved ${name}: ${blob.width}×${blob.height}, ${blob.frames} frames, ${(blob.size / 1e6).toFixed(1)} MB, encoded in ${blob.seconds.toFixed(1)} s` + (blob.warnings.length ? ` · ⚠ ${blob.warnings.join(' · ')}` : ''), blob.warnings.length ? 'warn' : 'ok');
     } catch (e) {
       status(e.name === 'AbortError' ? 'Export cancelled' : '⚠ ' + e.message, 'warn'); if (e.name !== 'AbortError') console.error(e);
     } finally {
@@ -1510,6 +1706,7 @@
       else if (S.mode === 'movie') S.movieActive = -1;
       S.dirty = true;
     }
+    return saved;
   }
 
   // ---------- canvas mouse, touch + keyboard ----------
@@ -1657,6 +1854,7 @@
       return;
     }
     if (S.mode !== 'scene') return;
+    if (e.code === 'KeyT' && !e.ctrlKey && !e.metaKey && !e.altKey && hasPrompter(SCENES[S.id])) setPrompter(S.prompter === 'off' ? prompterLast : 'off');
     if (e.code === 'ArrowLeft') { e.preventDefault(); e.shiftKey ? seek(S.t - 1) : step(-1); }
     if (e.code === 'ArrowRight') { e.preventDefault(); e.shiftKey ? seek(S.t + 1) : step(1); }
     if (e.code === 'Home') seek(0);

@@ -144,7 +144,7 @@ Professor Safadi alone at the chalkboard. ([`scenes/lectures/`](scenes/lectures/
 
 ### Python Programming Skills
 
-The BUSN 3030E course *Python Programming Skills for Business Analytics*, one lecture per course notebook, taught at a black board in UGA red and black, with no characters and a voice-over you record yourself (the script is in each README). Not part of the movie. ([`scenes/python_lectures/`](scenes/python_lectures/series.js))
+The BUSN 3030E course *Python Programming Skills for Business Analytics*, one lecture per course notebook, taught at a black board in UGA red and black, with Professor Safadi at the lectern in the opening and closing shots and a voice-over you record yourself (the script is in each README). Not part of the movie. ([`scenes/python_lectures/`](scenes/python_lectures/series.js))
 
 | # | Scene | Length | Logline |
 |---|---|---|---|

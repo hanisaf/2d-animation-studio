@@ -14,6 +14,8 @@
 // o: { splitZ, screen: 0..1 (how far the projection screen is pulled down; default 1), projector: 0..1 (screen glow; default 1),
 //      bigBoard(t): one large chalkboard across the front wall (BIG_BOARD) in place of both boards and the screen,
 //      blackBoard: true paints the boards solid black (black frame, red pinstripe) instead of green,
+//      uga: true puts the University of Georgia logo on the lectern instead of the open-book crest,
+//      table: false leaves out the table with the laptop, steps: false the steps at both ends of the stage,
 //      boardL(t), boardR(t), slide(t): draw your own chalk / slide content. Local coords: origin at the surface's top-left,
 //      world units, y down; the surface size is lectureHall.BOARD_L / BOARD_R / SCREEN / BIG_BOARD (w, h). Content is clipped to it. }
 //
@@ -235,17 +237,18 @@ const lectureHall = (() => {
       box(P, x + gap / 2 - 4, x + gap / 2 + 4, y, y + 50, zb + 22, zb + 70, { pz: C.shellDk, nz: C.shellDk, side: C.shell, top: C.shell });
     }
   }
-  function stage(P) {
+  function stage(P, o) {
     box(P, -STAGE.hw, STAGE.hw, 0, STAGE.y, STAGE.z0, FRONT, { top: C.stageLt, nz: C.stage, pz: C.stage, side: C.stageDk }, { skip: 'pz' });
     const e = P.line([[-STAGE.hw, STAGE.y, STAGE.z0], [STAGE.hw, STAGE.y, STAGE.z0]]); if (e) line(e, { stroke: C.stageDk, lwPx: px(P, 3) });
-    for (const sd of [-1, 1]) for (let i = 0; i < 2; i++)                               // two steps up at each end
+    if (o.steps !== false) for (const sd of [-1, 1]) for (let i = 0; i < 2; i++)                               // two steps up at each end
       box(P, sd > 0 ? STAGE.hw : -STAGE.hw - 90, sd > 0 ? STAGE.hw + 90 : -STAGE.hw, 0, STAGE.y * (i + 1) / 2, STAGE.z0 + 60 + i * 50, STAGE.z0 + 260, C.stage);
   }
-  function lectern(P) {
+  function lectern(P, o) {
     const L = LECTERN, y = STAGE.y;
     box(P, L.x - L.w / 2, L.x + L.w / 2, y, y + L.h, L.z0, L.z1, { nz: C.wood, pz: C.woodDk, side: C.woodDk, top: C.woodLt });
     box(P, L.x - L.w / 2 - 8, L.x + L.w / 2 + 8, y + L.h, y + L.h + 8, L.z0 - 8, L.z1 + 6, { nz: C.woodDk, pz: C.woodDk, side: C.woodDk, top: C.woodLt });
-    if (P.cam.z < L.z0) {                                                               // crest on the front
+    if (P.cam.z < L.z0 && o.uga) { const [sx, sy, k] = P.p(L.x, y + L.h - 2, L.z0); ugaLogo(sx, sy, (L.h - 4) * k); }
+    else if (P.cam.z < L.z0) {                                                               // crest on the front
       const [sx, sy, k] = P.p(L.x, y + L.h * .55, L.z0), r = 26 * k;
       S([[sx - r, sy - r], [sx + r, sy - r], [sx + r, sy + r * .2], [sx, sy + r * 1.2], [sx - r, sy + r * .2]], { fill: '#2F4E86', stroke: '#E3B65E', lwPx: clamp(3 * k, 1, 4) });
       S([[sx - r * .55, sy - r * .45], [sx, sy - r * .2], [sx + r * .55, sy - r * .45], [sx + r * .55, sy + r * .3], [sx, sy + r * .55], [sx - r * .55, sy + r * .3]], { fill: '#F4EFE2', stroke: null });
@@ -280,9 +283,9 @@ const lectureHall = (() => {
       for (const bl of BLOCKS) add(zb + 16, zb + 72, () => rowSeats(P, n, bl), 1);
     }
     add(BACK, LAND_Z, () => box(P, -HW, HW, 0, LAND_Y, BACK, LAND_Z, { top: C.carpetLt, pz: C.carpetDk, side: C.carpetDk }, { skip: 'side', stroke: C.carpetDk }), 0);
-    add(STAGE.z0, FRONT, () => stage(P), 0);
-    add(LECTERN.z0, LECTERN.z1, () => lectern(P), 1);
-    add(TABLE.z0, TABLE.z1, () => table(P), 1);
+    add(STAGE.z0, FRONT, () => stage(P, o), 0);
+    add(LECTERN.z0, LECTERN.z1, () => lectern(P, o), 1);
+    if (o.table !== false) add(TABLE.z0, TABLE.z1, () => table(P), 1);
     add(1070, 1140, () => projector(P), 1);
     for (const it of list) it.key = Math.max(P.depth(it.za), P.depth(it.zb));
     return list.sort((a, b) => b.key - a.key || a.pri - b.pri);

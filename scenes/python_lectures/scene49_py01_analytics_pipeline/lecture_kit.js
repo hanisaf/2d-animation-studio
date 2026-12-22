@@ -10,6 +10,8 @@
 //                                 panel, lead: s before the first line, minDur }. A line's `pause` adds silence after it.
 //   lecture({ footer, panels, focus, narration, pace })  registers the scene (narration and pace default to the scene's asset.js). panels[n - 1] = { title, draw(u, b) }:
 //                                 u = seconds since the panel began, b(i) = seconds since its i-th line began.
+//                                 professor: true (or in asset.js, with 'safadi' in the cast) stands Safadi at the lectern,
+//                                 with the UGA logo on it and no table or side steps on the stage.
 //                                 Panel 1 is the title card (no header). Every panel is a pure function of time.
 //
 // Board-local coords: origin at the board's top-left, world units, y down, 1320 × 680 (lectureHall.BIG_BOARD).
@@ -230,7 +232,7 @@ function lkBell(a, b, bumps, n = 60) {
 // Registers the scene: board painter, panel changes (an eraser sweep), cameras and shots, all from the narration timing.
 function lecture(def) {
   const HALL = LOCATIONS.lecture_hall, BB = HALL.BIG_BOARD, A = CURRENT_ASSET;
-  def.narration ??= A?.narration; def.pace ??= A?.pace;                       // default: the scene's own asset.js
+  def.narration ??= A?.narration; def.pace ??= A?.pace; def.professor ??= A?.professor;                       // default: the scene's own asset.js
   const LINES = lkTiming(def.narration, def.pace), COUNT = def.panels.length;
   const BEATS = {}; for (const l of LINES) (BEATS[l.panel] ??= []).push(l.at);
   const last = LINES[LINES.length - 1], END = last.at + last.dur + (def.tail ?? 4.5);
@@ -277,7 +279,24 @@ function lecture(def) {
   const mixCam = (a, b, k) => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k), f: lerp(a.f, b.f, k), hy: lerp(a.hy, b.hy, k) });
   function paint(t, cam) {
     const P = persp(cam);
-    HALL.back(P, t, { bigBoard: board, blackBoard: true, screen: 0, projector: 0 });
+    const o = { bigBoard: board, blackBoard: true, screen: 0, projector: 0 };
+    if (!def.professor) return HALL.back(P, t, o);
+    const at = HALL.spots.Lectern; Object.assign(o, { uga: true, table: false, steps: false, splitZ: at.z });
+    HALL.back(P, t, o);
+    const [sx, sy, k] = P.p(at.x, at.y, at.z), s = SAFADI_UNIT * k;
+    if (sy - 32 * s < H) safadi(sx, sy, s, professorPose(t));                  // below the frame while the board fills it
+    HALL.front(P, t, o);
+  }
+  // Safadi behind the lectern: he waves hello, gestures as the narration starts, and waves goodbye.
+  function professorPose(t) {
+    const end = last.at + last.dur, w = Math.max(ease(seg(t, .5, .9)) * (1 - ease(seg(t, 3, 3.5))), ease(seg(t, end + 1.6, end + 2.1)));
+    const g = ease(seg(t, LINES[0].at, LINES[0].at + .5)) * (1 - ease(seg(t, end, end + .5)));
+    return {
+      handL: [-4.4, -8.3], handPoseL: 'open',
+      handR: mixPt([4.4 + g * (1.1 + .35 * Math.sin(t * 2.3)), -8.3 - g * (5.6 + .4 * Math.sin(t * 3.1))], [6.2 + .9 * Math.sin(t * 7), -20], w), handPoseR: w > .3 ? 'palm' : 'open',
+      turn: .06 * Math.sin(t * .4), tilt: .03 * Math.sin(t * .9), lookY: -.05, brows: 'normal',
+      mouth: 'smile',                                                          // a gentle closed-mouth smile throughout
+    };
   }
   // a gentle drift so the camera is never still: d = ±1 picks the direction
   const drift = (lt, d) => frame(FULL[0] + d * (6 - .45 * lt), FULL[1], FULL[2] + .9 * lt);

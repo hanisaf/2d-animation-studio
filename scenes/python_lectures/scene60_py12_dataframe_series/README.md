@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Length** | about 5½ minutes (the voice ends at 5:16.6; the scene runs about 5 s longer for the pull-back) · 24 fps |
-| **Cast** | none. The board is the whole show |
+| **Cast** | [Professor Safadi](../../../characters/safadi/README.md), at the lectern in the opening and closing wide shots. The board is the rest of the show |
 | **Location** | [Lecture hall](../../../locations/lecture_hall/README.md) with the **big board** painted solid black (`bigBoard` + `blackBoard`) |
 | **Source** | [`lectures/12_dataframe_and_series.ipynb`](https://github.com/hanisaf/python-programming-skills/blob/main/lectures/12_dataframe_and_series.ipynb) in *python-programming-skills* (BUSN 3030E, University of Georgia) |
 | **Look** | UGA red and black, as in [scene 49](../scene49_py01_analytics_pipeline/README.md): white chalk, with red for keywords, outputs, badges and highlights |
@@ -33,6 +33,10 @@ A Series and a DataFrame are sketched, then built from state populations and are
 ## Voice-over script
 
 Record each line so that it **starts at its cue time** (2.5 words per second, ½ s between lines, 1.1 s more before each new panel). Each board element chalks itself on as the line that mentions it begins. To match your own pace, change `pace` in [`asset.js`](asset.js) and run `node scripts/lecture_script.mjs scene60_py12_dataframe_series`; the same command updates this script after you edit `narration`. To add your recording, save it as `audio.mp3` in this folder, add `audio: 'audio.mp3'` to `asset.js`, and build with `scripts/build_scene.sh scene60_py12_dataframe_series`.
+
+**To read the script while you watch,** set **script** in the studio player to *Top of video* or *Bottom of video*, or press <kbd>T</kbd>. For a full-window view, open `studio.html?scene=scene60_py12_dataframe_series&play=true&script=top`. The script is only in the player, never in an exported video.
+
+**To record your voice in the player,** press **● Record voice-over**: the lecture plays from the start and captures your microphone, and at the end it downloads the MP4 with your voice and a `.vtt` transcript of this script. See [the handbook](../../../docs/HANDBOOK.md) for pausing, redoing a part, and the opening and outro sounds.
 
 <!-- narration:start -->
 **33 lines · 714 words · voice ends at 5:16.6** (pace: 2.5 words per second).

@@ -71,7 +71,7 @@ In the studio's location browser (click one, then **Copy camera**; **⇄ Reverse
 ## API (`lecture_hall.js`)
 
 ```js
-lectureHall.back(P, t, { splitZ, screen: 1, projector: 1, boardL, boardR, slide, bigBoard, blackBoard })   // everything farther than splitZ
+lectureHall.back(P, t, { splitZ, screen: 1, projector: 1, boardL, boardR, slide, bigBoard, blackBoard, uga, table, steps })   // everything farther than splitZ
 lectureHall.front(P, t, { splitZ, toZ })          // pieces nearer than splitZ (and farther than toZ, if given)
 lectureHall.seat(n, x = 0, lift = 0)              // → { x, y, z }: a seat in row n (1 = front)
 lectureHall.rowY(n), lectureHall.rowFront(n)      // a row's step height and front edge Z
@@ -82,6 +82,7 @@ lectureHall.MARK, .spots, .cameras, .BOARD_L, .BOARD_R, .SCREEN, .BIG_BOARD, .LE
   `boardL: t => { X.font = '600 70px ' + FONT_TALK; X.fillStyle = '#F3F1E6'; X.fillText('ζ(s) = 0', 40, 120); }`
 - **Big board:** pass `bigBoard(t)` to swap both boards and the screen for one wide chalkboard (1320 × 680, `BIG_BOARD`) across the front wall. Scene 27 uses it for a full lecture.
 - **Black board:** pass `blackBoard: true` to paint the boards (or the big board) solid black, with no eraser smudges, in a black frame with a thin UGA-red pinstripe. The Python lectures (scenes 49–63) use it with `bigBoard`.
+- **UGA lectern and a clear stage:** `uga: true` puts the University of Georgia logo on the lectern instead of the open-book crest; `table: false` leaves out the table with the laptop; `steps: false` leaves out the steps at both ends of the stage. Pass the same options to `back` and `front`. The Python lectures (scenes 49–63) use all three.
 - **Screen:** `screen` from 0 (rolled up) to 1 (fully down) animates the pull-down. `projector` from 0 to 1 sets how brightly it glows. The slide is drawn only when the screen is fully down.
 - **Several characters in different rows:** sort them far to near by `P.depth(z)` and interleave:
 
@@ -96,4 +97,5 @@ who.forEach(([id, s], i) => { /* draw the character at P.p(s.x, s.y, s.z) */ lec
 | File | What |
 |---|---|
 | `asset.js` | manifest: title, logline, files, docs (no reference art yet) |
+| `uga_logo.js` | the University of Georgia logo as vector outlines, `ugaLogo(x, y, h)` |
 | `lecture_hall.js` | the 3D set, its spots and camera presets |

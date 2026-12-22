@@ -7,11 +7,13 @@ asset({
   logline: 'Module 14 of the Python course, at a black chalkboard: scatter and line plots with seaborn, hue, style, size and facets, histograms, KDEs and ECDFs, joint and pair plots, and what the insurance data look like.',
   files: ['scene.js'],
   docs: 'README.md',
-  cast: [],
+  cast: ['safadi'],
+  professor: true,                                         // Safadi at the UGA lectern in the wide shots, on a clear stage
   locations: ['lecture_hall'],
   uses: ['scene49_py01_analytics_pipeline'],
   source: 'https://github.com/hanisaf/python-programming-skills/blob/main/lectures/14_relationships_and_distributions.ipynb',
   pace: { wps: 2.5, gap: .5, panelGap: 1.1, lead: 4.5 },
+  prompter: true,                                          // offer the script over the video in the studio player
   narration: [
     { panel: 1, text: "Welcome to Module 14: visualizing statistical relationships and distributions." },
     { panel: 1, text: "A good chart reveals patterns that a table of numbers hides. Today you'll draw scatter and line plots, and encode more variables with color, style, size and small multiples." },

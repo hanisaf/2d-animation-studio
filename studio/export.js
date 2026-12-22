@@ -56,7 +56,8 @@ async function exportVideoRange({ id, startFrame, endFrame, fps, bitrate = 14e6,
   return muxer.target.buffer;
 }
 
-async function exportVideo({ scenes, fps, bitrate = 8e6, onProgress = () => {}, signal } = {}) {
+// height: the video's height for a 1920×1080 scene (720, 1080, 1440, 2160). Frames are painted at 1920×1080 and scaled.
+async function exportVideo({ scenes, fps, bitrate = 8e6, height = H, onProgress = () => {}, signal } = {}) {
   if (!('VideoEncoder' in window)) throw new Error('This browser has no WebCodecs video encoder. Use Chrome or Edge, or render with: node render.mjs --build');
   if (!window.Mp4Muxer) throw new Error('mp4-muxer is not loaded. Run: npm install');
   await Promise.all(scenes.map(clip => ASSETS.scene[clip.id ?? clip] && requireScene(clip.id ?? clip)));
@@ -65,7 +66,7 @@ async function exportVideo({ scenes, fps, bitrate = 8e6, onProgress = () => {}, 
     if (!scene) throw new Error('unknown scene ' + id);
     const start = typeof clip === 'string' ? 0 : +clip.start, end = typeof clip === 'string' ? scene.duration : +clip.end;
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > scene.duration || end <= start) throw new Error(`invalid in/out points for ${id}`);
-    return { scene, start, end };
+    return { scene, start: videoTime(scene, start), end: videoTime(scene, end) };     // times in the finished video (studio/voice-over.js)
   });
   if (!list.length) throw new Error('Add at least one clip before exporting');
   fps = fps ?? list[0].scene.fps ?? 24;
@@ -89,16 +90,20 @@ async function exportVideo({ scenes, fps, bitrate = 8e6, onProgress = () => {}, 
   // ---- video encoder: best H.264 profile the browser supports at the active canvas size ----
   const encH = Math.max(...list.map(c => (typeof sceneCanvasHeight === 'function' ? sceneCanvasHeight(c.scene) : H)));
   if (X.canvas.width !== W || X.canvas.height !== encH) { X.canvas.width = W; X.canvas.height = encH; X = X.canvas.getContext('2d'); if (typeof _trackCtx === 'function') _trackCtx(X); }
+  const even = v => 2 * Math.round(v / 2), outW = even(W * height / H), outH = even(encH * height / H), scaled = outW !== W || outH !== encH;
+  const out = scaled ? Object.assign(document.createElement('canvas'), { width: outW, height: outH }) : null, outX = out?.getContext('2d', { alpha: false });
+  if (outX) outX.imageSmoothingQuality = 'high';
+  bitrate = Math.round(bitrate * height / H);                               // the presets are for 1080p
   let vCfg = null;
-  for (const codec of ['avc1.640032', 'avc1.64002a', 'avc1.640028', 'avc1.4d0032', 'avc1.4d002a', 'avc1.4d0028', 'avc1.420032', 'avc1.42002a']) {
-    const cfg = { codec, width: W, height: encH, bitrate, framerate: fps, avc: { format: 'avc' } };
+  for (const codec of [...(outW > W ? ['avc1.640033', 'avc1.640034'] : []), 'avc1.640032', 'avc1.64002a', 'avc1.640028', 'avc1.4d0032', 'avc1.4d002a', 'avc1.4d0028', 'avc1.420032', 'avc1.42002a']) {
+    const cfg = { codec, width: outW, height: outH, bitrate, framerate: fps, avc: { format: 'avc' } };
     if ((await VideoEncoder.isConfigSupported(cfg)).supported) { vCfg = cfg; break; }
   }
-  if (!vCfg) throw new Error(`This browser cannot encode H.264 at ${W}×${encH}`);
+  if (!vCfg) throw new Error(`This browser cannot encode H.264 at ${outW}×${outH}`);
 
   const muxer = new Mp4Muxer.Muxer({
     target: new Mp4Muxer.ArrayBufferTarget(), fastStart: 'in-memory', firstTimestampBehavior: 'offset',
-    video: { codec: 'avc', width: W, height: encH, frameRate: fps },
+    video: { codec: 'avc', width: outW, height: outH, frameRate: fps },
     audio: aCfg ? { codec: aCfg.mux, numberOfChannels: 2, sampleRate: SR } : undefined,
   });
   let encErr = null;
@@ -115,9 +120,10 @@ async function exportVideo({ scenes, fps, bitrate = 8e6, onProgress = () => {}, 
       const dissolveNext = sc.isIntroScene && nextClip && typeof withIntroNextClip === 'function';
       for (let i = 0; i < counts[si]; i++, n++) {
         stop(); if (encErr) throw encErr;
-        if (dissolveNext) withIntroNextClip(nextClip.scene, nextClip.start, () => drawFrame(start + i / fps, sc));
-        else drawFrame(start + i / fps, sc);
-        const frame = new VideoFrame(canvas, { timestamp: Math.round(n * us), duration: Math.round(us) });
+        if (dissolveNext) withIntroNextClip(nextClip.scene, sceneTime(nextClip.scene, nextClip.start), () => drawFrame(start + i / fps, sc));
+        else drawFrame(sceneTime(sc, start + i / fps), sc);
+        if (scaled) outX.drawImage(canvas, 0, 0, outW, outH);
+        const frame = new VideoFrame(out ?? canvas, { timestamp: Math.round(n * us), duration: Math.round(us) });
         venc.encode(frame, { keyFrame: n % (fps * 2) === 0 });
         frame.close();
         while (venc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 1));
@@ -150,14 +156,22 @@ async function exportVideo({ scenes, fps, bitrate = 8e6, onProgress = () => {}, 
 
   muxer.finalize();
   const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
-  blob.warnings = warnings; blob.frames = total; blob.seconds = (performance.now() - t0) / 1000;
+  blob.warnings = warnings; blob.width = outW; blob.height = outH; blob.frames = total; blob.seconds = (performance.now() - t0) / 1000;
   return blob;
 }
 
 // One scene's sound as 48 kHz stereo, exactly `seconds` long (silence if it has none or it can't be loaded).
 async function sceneAudio(sc, seconds, SR, warnings, start = 0) {
+  if (!sceneHasExtras(sc)) return sceneBaseAudio(sc, seconds, SR, warnings, start);
+  const buffer = await sceneSoundtrack(sc, SR, warnings), len = Math.round(seconds * SR), from = Math.round(start * SR);
+  const cut = c => { const d = new Float32Array(len); d.set(buffer.getChannelData(c).subarray(from, from + len)); return d; };
+  return { L: cut(0), R: cut(1), real: true };
+}
+// (seconds and start are in video time, which differs from scene time only for a voice-over recorded at another speed.)
+// The scene's own sound only, without the opening / outro sounds and the recorded voice (studio/voice-over.js).
+async function sceneBaseAudio(sc, seconds, SR, warnings, start = 0) {
   const len = Math.round(seconds * SR), silent = { L: new Float32Array(len), R: new Float32Array(len), real: false };
-  if (sc.music || sc.dialogue?.length || sc.introMusic) {
+  if (sceneHasSynthesizedAudio(sc)) {
     const buffer = await synthesizeSceneAudio(sc, SR), offset = Math.round(start * SR);
     silent.L.set(buffer.getChannelData(0).subarray(offset, offset + len));
     silent.R.set(buffer.getChannelData(1).subarray(offset, offset + len));

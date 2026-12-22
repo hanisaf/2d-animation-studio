@@ -7,10 +7,12 @@ asset({
   logline: 'Module 1 of Python Programming Skills for Business Analytics, at a black chalkboard: why Python, the five stages of an analytics project, Jupyter notebooks, reproducible work, and a first look at real data.',
   files: ['lecture_kit.js', 'scene.js'],
   docs: 'README.md',
-  cast: [],
+  cast: ['safadi'],
+  professor: true,                                         // Safadi at the UGA lectern in the wide shots, on a clear stage
   locations: ['lecture_hall'],
   source: 'https://github.com/hanisaf/python-programming-skills/blob/main/lectures/01_analytics_pipeline.ipynb',
   pace: { wps: 2.5, gap: .5, panelGap: 1.1, lead: 4.5 },   // words per second of your delivery, pauses between lines and panels
+  prompter: true,                                          // offer the script over the video in the studio player
   narration: [
     { panel: 1, text: "Welcome to Module 1 of Python Programming Skills for Business Analytics: the analytics pipeline." },
     { panel: 1, text: "By the end, you'll be able to describe the stages of an analytics project, work in a Jupyter notebook, and explain what makes an analysis reproducible." },

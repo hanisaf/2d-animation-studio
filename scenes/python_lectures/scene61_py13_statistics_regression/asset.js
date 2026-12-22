@@ -6,11 +6,13 @@ asset({
   logline: 'Module 13 of the Python course, at a black chalkboard: describing numeric and categorical variables, comparing groups, correlation, linear regression with statsmodels, and logistic regression for a yes/no outcome.',
   files: ['scene.js'],
   docs: 'README.md',
-  cast: [],
+  cast: ['safadi'],
+  professor: true,                                         // Safadi at the UGA lectern in the wide shots, on a clear stage
   locations: ['lecture_hall'],
   uses: ['scene49_py01_analytics_pipeline'],
   source: 'https://github.com/hanisaf/python-programming-skills/blob/main/lectures/13_statistics_and_regression.ipynb',
   pace: { wps: 2.5, gap: .5, panelGap: 1.1, lead: 4.5 },
+  prompter: true,                                          // offer the script over the video in the studio player
   narration: [
     { panel: 1, text: "Welcome to Module 13: descriptive statistics and regression analysis." },
     { panel: 1, text: "Today you'll summarize numeric and categorical variables, compare groups, and measure association with correlation." },

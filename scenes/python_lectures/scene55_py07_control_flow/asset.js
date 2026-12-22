@@ -6,11 +6,13 @@ asset({
   logline: 'Module 7 of the Python course, at a black chalkboard: if, elif and else; for and while loops; break, continue and a loop\'s else; the accumulator pattern; and handling errors with try and except.',
   files: ['scene.js'],
   docs: 'README.md',
-  cast: [],
+  cast: ['safadi'],
+  professor: true,                                         // Safadi at the UGA lectern in the wide shots, on a clear stage
   locations: ['lecture_hall'],
   uses: ['scene49_py01_analytics_pipeline'],
   source: 'https://github.com/hanisaf/python-programming-skills/blob/main/lectures/07_control_flow.ipynb',
   pace: { wps: 2.5, gap: .5, panelGap: 1.1, lead: 4.5 },
+  prompter: true,                                          // offer the script over the video in the studio player
   narration: [
     { panel: 1, text: "Welcome to Module 7: control flow." },
     { panel: 1, text: "So far our code has run from top to bottom, one line after another. Control flow statements let a program choose between alternatives, and repeat steps." },

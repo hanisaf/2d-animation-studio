@@ -6,11 +6,13 @@ asset({
   logline: 'Module 4 of the Python course, at a black chalkboard: arithmetic and its order, augmented assignment, comparisons and Boolean logic, identity and membership, and what + and * mean for strings and lists.',
   files: ['scene.js'],
   docs: 'README.md',
-  cast: [],
+  cast: ['safadi'],
+  professor: true,                                         // Safadi at the UGA lectern in the wide shots, on a clear stage
   locations: ['lecture_hall'],
   uses: ['scene49_py01_analytics_pipeline'],
   source: 'https://github.com/hanisaf/python-programming-skills/blob/main/lectures/04_operators.ipynb',
   pace: { wps: 2.5, gap: .5, panelGap: 1.1, lead: 4.5 },
+  prompter: true,                                          // offer the script over the video in the studio player
   narration: [
     { panel: 1, text: "Welcome to Module 4: operators." },
     { panel: 1, text: "Today you'll calculate with arithmetic operators and control their order, and update variables with augmented assignment." },

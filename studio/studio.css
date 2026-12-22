@@ -71,7 +71,7 @@ kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 4
 /* ---- main ---- */
 main { display: flex; min-width: 0; min-height: 0; }
 #work { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.stage { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px; background: #0f0b10; container-type: size; --stage-ar: 16 / 9; }
+.stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px; background: #0f0b10; container-type: size; --stage-ar: 16 / 9; }
 #out, #out-compare { width: min(100cqw, calc(100cqh * var(--stage-ar))); height: auto; aspect-ratio: var(--stage-ar); max-width: 100%; max-height: 100%; border-radius: 6px; background: repeating-conic-gradient(#ddd 0% 25%, #aaa 0% 50%) 0 0 / 20px 20px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
 #out.grab { cursor: grab; touch-action: none; } #out.grab:active { cursor: grabbing; }
 #out.comic-pick { cursor: zoom-in; }
@@ -80,6 +80,19 @@ main { display: flex; min-width: 0; min-height: 0; }
 .stage.comic-fit-width { container-type: inline-size; overflow: auto; align-items: flex-start; justify-content: center; }
 .stage.comic-fit-width #out, .stage.comic-fit-width #out-compare { width: min(100%, 960px); max-height: none; flex: 0 0 auto; }
 .stage.comic-fit-width.comic-split #out, .stage.comic-fit-width.comic-split #out-compare { width: min(calc(50% - 8px), 840px); }
+/* voice-over script over the video (prompter): an HTML layer the size of the canvas, so it is never in an export */
+#prompter { position: absolute; inset: 0; margin: auto; width: min(100cqw, calc(100cqh * var(--stage-ar))); aspect-ratio: var(--stage-ar); container-type: inline-size; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+#prompter[data-pos=top] { justify-content: flex-start; }
+#prompter .box { margin: 1.2cqw 5cqw; padding: 1cqw 2cqw 1.1cqw; border-radius: 1cqw; background: rgba(12,8,14,.93); color: #fff; font: 600 max(13px, 2.3cqw)/1.32 system-ui, -apple-system, "Segoe UI", sans-serif; }
+#prompter .cue { display: flex; justify-content: space-between; font-size: max(10px, 1.15cqw); color: var(--muted); font-variant-numeric: tabular-nums; }
+#prompter .cue b { color: var(--accent); }
+#prompter .line { min-height: 2.64em; margin: .15em 0 .25em; }
+#prompter .line .said { color: var(--accent); }
+#prompter .next { font-size: max(11px, 1.45cqw); font-weight: 500; color: #b9a9b7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.32em; }
+button.rec { border-color: #d9423f; font-weight: 700; } button.rec.on { background: #d9423f; color: #fff; }
+#mic { max-width: 240px; }
+#mic-level { width: 90px; height: 8px; border-radius: 99px; background: var(--panel2); overflow: hidden; }
+#mic-level i { display: block; height: 100%; width: 0; background: var(--ok); }
 #comic-print { display: none; }
 @media print {
   @page { margin: 0.2in; }

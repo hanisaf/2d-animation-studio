@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Length** | about 5½ minutes (the voice ends at 5:29; the scene runs about 5 s longer for the pull-back) · 24 fps |
-| **Cast** | none. The board is the whole show |
+| **Cast** | [Professor Safadi](../../../characters/safadi/README.md), at the lectern in the opening and closing wide shots. The board is the rest of the show |
 | **Location** | [Lecture hall](../../../locations/lecture_hall/README.md) with the **big board** painted solid black (`bigBoard` + `blackBoard`) |
 | **Source** | [`lectures/01_analytics_pipeline.ipynb`](https://github.com/hanisaf/python-programming-skills/blob/main/lectures/01_analytics_pipeline.ipynb) in *python-programming-skills* (BUSN 3030E, University of Georgia) |
 | **Look** | UGA red and black: a black slate in a black frame with a red pinstripe, white chalk, and red for code keywords, outputs, badges and highlights |
@@ -13,7 +13,7 @@
 
 ## Synopsis
 
-The camera fades in on the empty hall and pushes in until the black board fills the frame. The title chalks itself on: *Module 1 · The Analytics Pipeline*, with the four things the lecture covers. Nine more panels follow, each wiped off with an eraser sweep before the next one writes itself in step with the narration:
+The camera fades in on Professor Safadi waving from behind the lectern, which carries the University of Georgia logo, and pushes in until the black board fills the frame. The title chalks itself on: *Module 1 · The Analytics Pipeline*, with the four things the lecture covers. Nine more panels follow, each wiped off with an eraser sweep before the next one writes itself in step with the narration:
 - why Python;
 - the five pipeline stages;
 - a notebook with its kernel;
@@ -23,7 +23,7 @@ The camera fades in on the empty hall and pushes in until the black board fills 
 - `shape`, `columns` and `max()`;
 - the suspicious \$3.5 million "salary", which turns out to be a labor settlement.
 
-A summary closes the lecture, and the camera pulls back to the wide shot and fades to black.
+A summary closes the lecture, and the camera pulls back to the wide shot, where Safadi waves goodbye, and fades to black.
 
 ## Board panels (`scene.js`)
 
@@ -51,6 +51,10 @@ node scripts/lecture_script.mjs scene49_py01_analytics_pipeline
 ```
 
 That rewrites the script below with new cue times, and the board follows automatically. The same command updates this script after you edit the wording in `asset.js` → `narration`. A `pause` on a line adds that many seconds of silence after it.
+
+**To read the script while you watch,** open the scene in the studio and set **script** to *Top of video* (covers only the panel title) or *Bottom of video*, or press <kbd>T</kbd>. The current line lights up word by word at the cue pace, with a countdown before each line and the next line below it. For a full-window view, use **Copy play link** while the script is on, or open `studio.html?scene=scene49_py01_analytics_pipeline&play=true&script=top`. The script is only in the player, never in an exported video.
+
+**To record your voice in the player,** press **● Record voice-over**: the lecture plays from the start and captures your microphone, and at the end it downloads the MP4 with your voice and a `.vtt` transcript of this script. See [the handbook](../../../docs/HANDBOOK.md) for pausing, redoing a part, and the opening and outro sounds.
 
 **To add your recording to the video,** save it as `audio.mp3` in this folder (one take of the whole lecture, starting at 0:00), and add `audio: 'audio.mp3'` to `asset.js`. Then build with `scripts/build_scene.sh scene49_py01_analytics_pipeline`. The encoder muxes the audio and trims it to the video length.
 

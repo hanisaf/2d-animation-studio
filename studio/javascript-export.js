@@ -16,7 +16,9 @@ async function exportSceneJavaScript({ id, sound = false, signal, onProgress = (
   stop();
   // Start rendering during export, before file fetches, so audio preparation
   // overlaps bundling. Reuse a finished or in-progress studio render.
-  const soundtrack = sound && (typeof sceneHasSynthesizedAudio === 'function' ? sceneHasSynthesizedAudio(sc) : (sc.music || sc.dialogue?.length || sc.introMusic)) ? synthesizeSceneAudio(sc) : null;
+  const extras = typeof sceneHasExtras === 'function' && sceneHasExtras(sc);
+  if (sound && (sc.voiceTake?.rate ?? 1) !== 1) throw new Error('A voice-over recorded at another speed can only be exported as MP4');
+  const soundtrack = sound && extras ? sceneSoundtrack(sc) : sound && (typeof sceneHasSynthesizedAudio === 'function' ? sceneHasSynthesizedAudio(sc) : (sc.music || sc.dialogue?.length || sc.introMusic)) ? synthesizeSceneAudio(sc) : null;
   soundtrack?.catch(() => {}); // Awaited and reported by this export below.
   onProgress(0, 'Bundling drawing engine and scene…');
   const code = await Promise.all(['engine/core.js', 'engine/persp.js', 'engine/callout.js', 'engine/intro.js', 'engine/transitions.js', 'engine/timeline.js'].map(read));
@@ -51,7 +53,7 @@ async function exportSceneJavaScript({ id, sound = false, signal, onProgress = (
   code.push('CURRENT_ASSET = null;');
   let audio = null;
   if (sound) {
-    if (typeof sceneHasSynthesizedAudio === 'function' ? sceneHasSynthesizedAudio(sc) : (sc.music || sc.dialogue?.length || sc.introMusic)) {
+    if (extras || (typeof sceneHasSynthesizedAudio === 'function' ? sceneHasSynthesizedAudio(sc) : (sc.music || sc.dialogue?.length || sc.introMusic))) {
       onProgress(.65, 'Rendering and compressing soundtrack...');
       const buffer = await soundtrack;
       stop();
