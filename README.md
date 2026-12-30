@@ -297,4 +297,6 @@ loaded variant the one used by subsequent mounts.
 
 Open [The Ultimate Edition](games/robo-invaders/index.html) directly in your browser or from the studio’s **Arcade** menu. Inspired by the game in **Scene 32 · Screen Time**, this edition stars King Neptune with rainbow trident blasts, red-eyed Robo-Safadis, a purple starfield, and a monitor frame. Move with arrows or A/D, hold Space to fire, and press P to pause; touch controls are included.
 
+All seven arcade games are also available as a native phone app in [`arcade_app`](arcade_app/README.md), built with Flutter.
+
 Run `npm run build:game` to rebuild. Share `index.html`, `style.css`, and `runtime.js` together for offline play. See the [The Ultimate Edition README](games/robo-invaders/README.md) for source and verification commands.
