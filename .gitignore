@@ -43,6 +43,11 @@ assets/audio/*
 scenes/**/art/raw/
 !scenes/the_trolls/scene47_troll_analytics/alma_monsters.jpg
 
+# Flutter app icons
+!arcade_app/android/**/*.png
+!arcade_app/ios/**/*.png
+!arcade_app/web/**/*.png
+
 # comic source art, style anchors, studio picture outputs, active/approved illustrated outputs, and print PDFs
 !comics/**/style_refs/*.png
 !comics/**/style_refs/*.jpg
